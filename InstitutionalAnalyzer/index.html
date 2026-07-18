@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Institutional Analyzer</title>
+<style>
+:root {
+  --ink: #172033;
+  --muted: #64748b;
+  --line: #d9e1ea;
+  --panel: #ffffff;
+  --page: #f4f7fb;
+  --nav: #111827;
+  --blue: #0f3460;
+  --green: #1f7a4d;
+  --amber: #b45309;
+  --red: #b42318;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  letter-spacing: 0;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 12px 24px;
+  color: #fff;
+  background: var(--nav);
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.52)),
+    linear-gradient(135deg, #0f3460, #1f7a4d);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.5);
+  flex: 0 0 auto;
+}
+.brand h1 { margin: 0; font-size: 18px; line-height: 1.1; font-weight: 700; }
+.brand p { margin: 2px 0 0; color: rgba(255,255,255,0.68); font-size: 12px; }
+.statusline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.82);
+  background: rgba(255,255,255,0.06);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px; }
+.grid { display: grid; gap: 16px; }
+.tools { grid-template-columns: repeat(2, minmax(280px, 1fr)); }
+.audit { grid-template-columns: 1.05fr 0.95fr; margin-top: 16px; }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 8px 26px rgba(18,38,63,0.06);
+}
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #fbfcfe;
+}
+.panel h2 { margin: 0; font-size: 16px; font-weight: 750; }
+.panel .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.panel-body { padding: 16px 18px 18px; }
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.metric {
+  min-height: 58px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.metric strong { display: block; font-size: 18px; line-height: 1; }
+.metric span { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 750;
+}
+.btn:hover { border-color: var(--blue); color: var(--blue); }
+.btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+.btn.primary:hover { background: #0b2748; color: #fff; }
+.mini-chart {
+  width: 108px;
+  height: 54px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: end;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.mini-chart span { display: block; min-height: 8px; border-radius: 3px 3px 0 0; background: #90a4b8; }
+.mini-chart .g { background: #38a169; }
+.mini-chart .a { background: #f59e0b; }
+.mini-chart .r { background: #d92d20; }
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th {
+  text-align: left;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table tr:last-child td { border-bottom: 0; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  background: #eef4f1;
+  color: var(--green);
+  white-space: nowrap;
+}
+.tag.warn { background: #fff7ed; color: var(--amber); }
+.tag.info { background: #edf4ff; color: var(--blue); }
+.footnote { margin-top: 16px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+@media (max-width: 860px) {
+  .topbar { align-items: flex-start; flex-direction: column; }
+  .statusline { justify-content: flex-start; }
+  .tools, .audit { grid-template-columns: 1fr; }
+  .metrics { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"></div>
+    <div>
+      <h1>Institutional Analyzer</h1>
+      <p>SQX 136 / SQX 143 plugin package</p>
+    </div>
+  </div>
+  <div class="statusline" aria-label="Estado del paquete">
+    <span class="pill">Offline vendors</span>
+    <span class="pill">No executable changes</span>
+    <span class="pill">Build 2026.05.21</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="grid tools">
+    <article class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Databank Analyzer</h2>
+          <p class="sub">Lectura de carpetas `.sqx`, curvas IS/OOS, decay, survival, comparativa A/B y detalle por estrategia.</p>
+        </div>
+        <div class="mini-chart" aria-hidden="true">
+          <span style="height:38px"></span><span class="g" style="height:44px"></span><span style="height:28px"></span><span class="a" style="height:48px"></span><span class="g" style="height:50px"></span><span class="r" style="height:20px"></span><span class="g" style="height:42px"></span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="metrics">
+          <div class="metric"><strong>SQX</strong><span>Databanks</span></div>
+          <div class="metric"><strong>OOS</strong><span>Validation</span></div>
+          <div class="metric"><strong>A/B</strong><span>Compare</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="databank_analyzer.html">Open Databank Analyzer</a>
+          <a class="btn" href="README.md">README</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Strategy Analyzer</h2>
+          <p class="sub">OHLC CSV, trade list XLSX, ATR, drawdown, KPIs anuales, monkey test y visualizacion de trades.</p>
+        </div>
+        <div class="mini-chart" aria-hidden="true">
+          <span class="g" style="height:24px"></span><span style="height:34px"></span><span class="g" style="height:46px"></span><span class="r" style="height:18px"></span><span class="a" style="height:30px"></span><span class="g" style="height:50px"></span><span style="height:40px"></span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="metrics">
+          <div class="metric"><strong>CSV</strong><span>OHLC</span></div>
+          <div class="metric"><strong>XLSX</strong><span>Trades</span></div>
+          <div class="metric"><strong>MC</strong><span>Robustness</span></div>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="strategy_analyzer.html">Open Strategy Analyzer</a>
+          <a class="btn" href="manifest.json">Manifest</a>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="grid audit">
+    <article class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Package Audit</h2>
+          <p class="sub">Instalacion en `user/extend/Plugins/InstitutionalAnalyzer`.</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <table class="table">
+          <thead><tr><th>Area</th><th>Status</th><th>Detalle</th></tr></thead>
+          <tbody>
+            <tr><td>Navigation</td><td><span class="tag info">SQX plugin</span></td><td>Three entries: hub, strategy analyzer, databank analyzer.</td></tr>
+            <tr><td>Dependencies</td><td><span class="tag">Local</span></td><td>ECharts, Lightweight Charts, XLSX and JSZip are bundled under `vendor/`.</td></tr>
+            <tr><td>Safety</td><td><span class="tag">Scoped</span></td><td>No binaries, launchers, licenses or project files are modified.</td></tr>
+            <tr><td>Recovery</td><td><span class="tag warn">Backed up</span></td><td>Previous plugin versions are copied to `_codex_plugin_backups` before replacement.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Institutional Layer</h2>
+          <p class="sub">Conversion from standalone HTML tools into a maintainable SQX plugin package.</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <table class="table">
+          <tbody>
+            <tr><td><span class="tag info">Hub</span></td><td>Single entry point with package status and analyzer launchers.</td></tr>
+            <tr><td><span class="tag">Offline</span></td><td>External CDN calls removed from the installed analyzer copies.</td></tr>
+            <tr><td><span class="tag">Docs</span></td><td>Manifest, README and SHA256 checksums are included for review.</td></tr>
+            <tr><td><span class="tag warn">Restart</span></td><td>SQX may need a restart before the new navigation entries appear.</td></tr>
+          </tbody>
+        </table>
+        <p class="footnote">The original files in Downloads are left untouched; the plugin uses installed copies.</p>
+      </div>
+    </article>
+  </section>
+</main>
+</body>
+</html>

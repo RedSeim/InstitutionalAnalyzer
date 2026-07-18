@@ -1,0 +1,37 @@
+{
+  "plugin": "InstitutionalAnalyzer",
+  "version": "2026.05.21",
+  "targets": [
+    "SQX_136",
+    "SQX_143"
+  ],
+  "entrypoints": {
+    "hub": "index.html",
+    "strategyAnalyzer": "strategy_analyzer.html",
+    "databankAnalyzer": "databank_analyzer.html"
+  },
+  "navigation": [
+    {
+      "title": "Institutional Analyzer",
+      "priority": 49,
+      "iconClass": "fa-university"
+    },
+    {
+      "title": "Strategy Analyzer",
+      "priority": 50,
+      "iconClass": "fa-line-chart"
+    },
+    {
+      "title": "Databank Analyzer",
+      "priority": 51,
+      "iconClass": "fa-database"
+    }
+  ],
+  "vendor": [
+    "vendor/echarts.min.js",
+    "vendor/lightweight-charts.standalone.production.js",
+    "vendor/xlsx.full.min.js",
+    "vendor/jszip.min.js"
+  ],
+  "scope": "Standalone analyzer HTML tools packaged as an SQX user plugin. No executable, license, launcher or SQX project file changes."
+}

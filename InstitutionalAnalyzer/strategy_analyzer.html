@@ -1,0 +1,3038 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Institutional Strategy Analyzer</title>
+<script src="vendor/echarts.min.js"></script>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+:root {
+  --dark: #1a1a2e; --head: #16213e; --head2: #0f3460;
+  --pos: #c8e6c9; --pos-text: #1b5e20; --neg: #ffcdd2; --neg-text: #b71c1c;
+  --neut: #f5f5f5; --avg: #bbdefb; --grid: #bdbdbd;
+  --bg: #fafafa; --text: #1a1a2e; --text2: #555; --border: #ddd;
+  --is-color: #546E7A; --oos-color: #FB923C;
+  --accent: #0f3460;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+
+/* ── HEADER ─────────────────────────────────────────────────────────────── */
+.header { background: var(--head); color: white; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+.header h1 { font-size: 18px; font-weight: 600; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.header-right label { font-size: 12px; cursor: pointer; background: rgba(255,255,255,0.15); padding: 5px 12px; border-radius: 6px; transition: background 0.2s; }
+.header-right label:hover { background: rgba(255,255,255,0.25); }
+.header-right input[type=file] { display: none; }
+.status { font-size: 11px; opacity: 0.7; }
+
+/* ── TABS ───────────────────────────────────────────────────────────────── */
+.tab-bar { background: var(--head2); display: flex; gap: 0; position: sticky; top: 42px; z-index: 99; }
+.tab-btn { font-family: inherit; font-size: 12px; font-weight: 600; padding: 8px 20px; border: none; background: transparent; color: rgba(255,255,255,0.5); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.tab-btn:hover { color: rgba(255,255,255,0.8); }
+.tab-btn.active { color: white; border-bottom-color: white; background: rgba(255,255,255,0.08); }
+.tab-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ── CONTROLS ───────────────────────────────────────────────────────────── */
+.controls { background: white; border-bottom: 1px solid var(--border); padding: 10px 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
+.ctrl-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.ctrl-group { display: flex; align-items: center; gap: 4px; }
+.ctrl-group .label { font-size: 10px; font-weight: 600; color: var(--text2); text-transform: uppercase; margin-right: 2px; }
+.radio-group { display: flex; gap: 2px; background: var(--neut); border-radius: 4px; padding: 2px; }
+.radio-btn { font-family: inherit; font-size: 10px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 3px; background: transparent; cursor: pointer; }
+.radio-btn.active { background: var(--head); color: white; }
+.radio-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.sep { width: 1px; height: 24px; background: var(--border); }
+.oos-input { font-size: 11px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-family: inherit; }
+
+/* ── LAYOUT ─────────────────────────────────────────────────────────────── */
+.main { padding: 16px 24px; }
+.section { background: white; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 12px; overflow: hidden; }
+.section-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--neut); }
+.section-header h2 { font-size: 13px; font-weight: 600; }
+.chart-box { width: 100%; height: 500px; }
+.chart-half { width: 100%; height: 380px; }
+.chart-sm { width: 100%; height: 320px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+
+/* ── TABLES ──────────────────────────────────────────────────────────────── */
+table.pnl { border-collapse: collapse; width: 100%; font-size: 11px; }
+table.pnl th { background: var(--head); color: white; padding: 4px 8px; text-align: center; font-weight: 600; white-space: nowrap; }
+table.pnl td { padding: 3px 8px; text-align: right; border-bottom: 1px solid #eee; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.pnl td:first-child { text-align: left; font-weight: 600; background: var(--neut); }
+table.pnl td.pos { background: var(--pos); color: var(--pos-text); }
+table.pnl td.neg { background: var(--neg); color: var(--neg-text); }
+table.pnl td.total { font-weight: 700; background: var(--avg); }
+table.pnl tr.sep-row td { border-top: 2px solid var(--head); }
+table.pnl tbody tr:hover td { background: #e3f2fd !important; }
+.heatmap tbody tr:hover td { background: #e3f2fd !important; }
+
+/* ── BADGES & KPI ────────────────────────────────────────────────────────── */
+.kpi-overlay { position: absolute; top: 8px; left: 12px; z-index: 10; background: rgba(255,255,255,0.93); border-radius: 6px; border: 1px solid #ddd; padding: 4px 0; font-size: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+.badge { display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; }
+.badge-is { background: var(--is-color); color: white; }
+.badge-oos { background: var(--oos-color); color: white; }
+.badge-info { background: var(--head2); color: white; font-size: 10px; padding: 3px 8px; }
+.badge-green { background: var(--pos); color: var(--pos-text); font-size: 10px; padding: 3px 8px; }
+.badge-red { background: var(--neg); color: var(--neg-text); font-size: 10px; padding: 3px 8px; }
+
+.kpi-cards { display: flex; gap: 12px; padding: 12px 16px; flex-wrap: wrap; }
+.kpi-card { background: var(--neut); border-radius: 6px; padding: 8px 14px; min-width: 110px; text-align: center; }
+.kpi-card .kpi-label { font-size: 9px; font-weight: 600; color: var(--text2); text-transform: uppercase; margin-bottom: 2px; }
+.kpi-card .kpi-value { font-size: 18px; font-weight: 700; }
+.kpi-card .kpi-sub { font-size: 9px; color: var(--text2); margin-top: 1px; }
+
+.empty-state { text-align: center; padding: 80px 20px; color: var(--text2); }
+.empty-state h2 { font-size: 22px; margin-bottom: 10px; }
+.empty-state p { font-size: 14px; }
+
+/* ── HEATMAP ─────────────────────────────────────────────────────────────── */
+.heatmap-wrap { overflow-x: auto; padding: 12px 16px; }
+.heatmap { border-collapse: collapse; font-size: 11px; width: 100%; }
+.heatmap th { background: var(--head); color: white; padding: 4px 8px; text-align: center; font-weight: 600; font-size: 10px; }
+.heatmap td { padding: 4px 6px; text-align: right; border: 1px solid #e8e8e8; font-variant-numeric: tabular-nums; min-width: 52px; }
+.heatmap td:first-child { text-align: center; font-weight: 700; background: var(--neut); }
+.heatmap td.oos-cell { outline: 2px solid var(--oos-color); outline-offset: -2px; }
+
+/* ── VIZ TRADE LIST ──────────────────────────────────────────────────── */
+.viz-trade { padding: 5px 10px; border-bottom: 1px solid #1e1e3a; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-left: 3px solid transparent; background: #16213e; color: #ccc; transition: background 0.15s; }
+.viz-trade:hover { background: #1a2a4e; }
+.viz-trade.win { border-left-color: #26a69a; }
+.viz-trade.loss { border-left-color: #ef5350; }
+.viz-trade.oos { border-right: 2px solid var(--oos-color); }
+.viz-trade .vt-num { font-size: 9px; color: #666; min-width: 24px; }
+.viz-trade .vt-mid { flex: 1; display: flex; flex-direction: column; gap: 0; }
+.viz-trade .vt-date { font-size: 9px; color: #888; font-family: monospace; }
+.viz-trade .vt-info { font-size: 10px; display: flex; gap: 6px; align-items: center; }
+.viz-trade .vt-pnl { font-weight: 600; font-variant-numeric: tabular-nums; }
+.viz-trade .vt-type { font-size: 8px; padding: 1px 4px; border-radius: 2px; font-weight: 600; }
+.viz-trade .vt-type.tp { background: #1b3a2a; color: #26a69a; }
+.viz-trade .vt-type.sl { background: #3a1b1b; color: #ef5350; }
+.viz-trade .vt-type.exit { background: #2a2a3a; color: #9E9E9E; }
+.viz-trade .vt-xs { font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+/* ── BOX PLOT (large standalone) ──────────────────────────────────────── */
+.bp-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+.bp-row:last-child { border-bottom: none; }
+.bp-label { width: 130px; font-size: 11px; font-weight: 600; color: var(--text); flex-shrink: 0; text-align: right; padding-right: 8px; }
+.bp-chart { position: relative; flex: 1; height: 32px; }
+.bp-track { position: absolute; top: 15px; left: 0; right: 0; height: 2px; background: #e0e0e0; }
+.bp-whisker { position: absolute; top: 6px; height: 20px; border-left: 2px solid #999; }
+.bp-wline { position: absolute; top: 15px; height: 2px; background: #999; }
+.bp-box { position: absolute; top: 4px; height: 24px; background: rgba(84,110,122,0.15); border: 1.5px solid #546E7A; border-radius: 3px; }
+.bp-median { position: absolute; top: 3px; height: 26px; border-left: 2.5px solid #546E7A; }
+.bp-dot { position: absolute; top: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid white; transform: translateX(-8px); z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,0.3); cursor: default; }
+.bp-dot.normal { background: #4CAF50; }
+.bp-dot.above { background: #00BCD4; }
+.bp-dot.below { background: #F44336; }
+.bp-vals { width: 90px; font-size: 10px; color: var(--text2); flex-shrink: 0; text-align: left; padding-left: 8px; }
+.bp-vals .bp-val-oos { font-weight: 700; }
+.bp-vals .bp-val-normal { color: #4CAF50; }
+.bp-vals .bp-val-above { color: #00BCD4; }
+.bp-vals .bp-val-below { color: #F44336; }
+.ia-home-link { position: fixed; right: 16px; bottom: 16px; z-index: 3000; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: #111827; color: #fff; border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 8px 20px rgba(0,0,0,0.22); text-decoration: none; font: 600 11px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; letter-spacing: 0; }
+.ia-home-link:hover { background: #0f3460; color: #fff; }
+@media print { .ia-home-link { display: none; } }
+</style>
+</head>
+<body>
+
+<a class="ia-home-link" href="index.html" title="Panel Institutional Analyzer">Institutional Analyzer</a>
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- HEADER                                                                 -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="header">
+  <h1>SQX Strategy Analyzer</h1>
+  <div class="header-right">
+    <label>Cargar OHLC MTF (.csv)<input type="file" id="csv-input" accept=".csv" multiple></label>
+    <label>Cargar Tradelist (.xlsx)<input type="file" id="xlsx-input" accept=".xlsx,.xls"></label>
+    <span class="status" id="status-text">Sin datos</span>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- TABS                                                                   -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-bar" id="tab-bar">
+  <button class="tab-btn active" data-tab="asset">Mapa del Activo</button>
+  <button class="tab-btn" data-tab="strategy" id="tab-strategy-btn" disabled>Strategy Analyzer</button>
+  <button class="tab-btn" data-tab="ddanalysis" id="tab-dd-btn" disabled>Análisis DD</button>
+  <button class="tab-btn" data-tab="kpiyear" id="tab-kpi-btn" disabled>KPIs Anuales</button>
+  <button class="tab-btn" data-tab="monkey" id="tab-monkey-btn" disabled>Monkey Test</button>
+  <button class="tab-btn" data-tab="viz" id="tab-viz-btn" disabled>Visualización</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- MAPA DEL ACTIVO                                                        -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel active" id="panel-asset">
+  <div class="controls" id="asset-controls" style="display:none">
+    <div class="ctrl-row">
+      <div class="ctrl-group">
+        <span class="label">OOS desde</span>
+        <input type="date" class="oos-input" id="asset-oos-start-date" value="2025-01-01">
+      </div>
+      <div class="ctrl-group">
+        <span class="label">OOS hasta</span>
+        <input type="date" class="oos-input" id="asset-oos-end-date">
+      </div>
+    </div>
+  </div>
+  <div class="main">
+    <div id="asset-empty" class="empty-state">
+      <h2>Carga el CSV de precios OHLC</h2>
+      <p>Formato: <code>DateTime,Open,High,Low,Close</code> · con o sin header</p>
+      <p style="margin-top:6px;font-size:12px;color:#999">El primer paso es conocer tu activo antes de analizar cualquier estrategia</p>
+
+      <div style="margin:18px auto 0;padding:14px 16px;background:var(--neut);border:1px solid var(--border);border-radius:6px;text-align:left;max-width:680px">
+        <p style="font-weight:700;margin:0 0 8px 0;font-size:13px;color:var(--text)">📋 Cómo exportar el CSV desde SQX</p>
+        <ol style="margin:0;padding-left:22px;line-height:1.7;font-size:12px;color:var(--text)">
+          <li>Abre <strong>Data Manager</strong> dentro de SQX.</li>
+          <li>Localiza el <strong>mismo símbolo y timezone</strong> con el que se generaron las estrategias y selecciónalo.</li>
+          <li>Ve a la pestaña <strong>Export</strong> y selecciona <strong>Export to CSV</strong>.</li>
+          <li>Elige el <strong>mismo timeframe</strong> que la estrategia (M30, H1, H4, etc.) y marca <strong>Include header</strong>.</li>
+          <li>En el campo <strong>Header</strong> pega:
+            <div style="margin:4px 0 6px 0"><code style="display:inline-block;padding:3px 8px;background:#fff;border:1px solid var(--border);border-radius:3px;font-size:11px;user-select:text">DateTime,Open,High,Low,Close</code></div>
+          </li>
+          <li>En el campo <strong>Format</strong> pega:
+            <div style="margin:4px 0 6px 0"><code style="display:inline-block;padding:3px 8px;background:#fff;border:1px solid var(--border);border-radius:3px;font-size:11px;user-select:text">[DateTime:yyyyMMdd HH:mm:ss.SSS],[Open],[High],[Low],[Close]</code></div>
+          </li>
+          <li>Selecciona la carpeta de destino y pulsa <strong>Export</strong>.</li>
+          <li>Vuelve aquí y carga el archivo con el botón <strong>Cargar OHLC (.csv)</strong> de arriba.</li>
+        </ol>
+      </div>
+
+      <div style="margin:14px auto 0;padding:14px 16px;background:var(--neut);border:1px solid var(--border);border-radius:6px;text-align:left;max-width:680px">
+        <p style="font-weight:700;margin:0 0 4px 0;font-size:13px;color:var(--text)">📋 Cómo exportar la Tradelist (.xlsx) desde SQX</p>
+        <p style="margin:0 0 8px 0;font-size:11px;color:var(--text2)">La view se crea <strong>una sola vez</strong> — SQX la guarda y queda disponible para futuras exportaciones de cualquier estrategia.</p>
+        <ol style="margin:0;padding-left:22px;line-height:1.7;font-size:12px;color:var(--text)">
+          <li>Entra dentro de una <strong>estrategia</strong> en SQX.</li>
+          <li>Ve a la pestaña <strong>List of trades</strong> y marca <strong>Full</strong> (viene seleccionado por defecto).</li>
+          <li>En la sección de la <strong>derecha del todo</strong>, busca el desplegable <strong>View</strong>. Al lado verás un <strong>icono de engranaje ⚙️</strong> — haz click en él.</li>
+          <li>En el menú que se abre, pulsa <strong>Clone this view</strong>.</li>
+          <li>Asigna un nombre cualquiera en el campo <strong>View name</strong> (el que prefieras).</li>
+          <li>Asegúrate de que la lista de columnas incluye <strong>todas</strong> las que la app necesita:
+            <div style="margin:6px 0">
+              <code style="display:inline-block;padding:3px 8px;background:#fff;border:1px solid var(--border);border-radius:3px;font-size:11px;user-select:text;line-height:1.8">Ticket · Type · Open time · Open price · Size · Close time · Close price · Profit · Balance · Close type · MAE · MFE · Drawdown · % Drawdown · BarsInTrade · Time in trade</code>
+            </div>
+          </li>
+          <li>Si falta alguna, pulsa el botón <strong>Add columns</strong> de la parte inferior, pega el nombre de la columna, al encontrarla pulsa <strong>Add</strong>. Repite hasta tener todas.</li>
+          <li>Pulsa <strong>Save changes</strong>.</li>
+          <li>Comprueba que en el desplegable de <strong>Views</strong> esté seleccionada la que acabas de crear.</li>
+          <li>Pulsa el botón <strong>Export</strong>, elige formato <strong>XLSX</strong> y guárdalo donde quieras.</li>
+          <li>Vuelve aquí y cárgalo con el botón <strong>Cargar Tradelist (.xlsx)</strong> de arriba.</li>
+        </ol>
+        <p style="margin:8px 0 0 0;font-size:11px;color:var(--text2);font-style:italic">A partir de aquí, para futuras estrategias basta con seleccionar esta view en el desplegable y pulsar Export → XLSX.</p>
+      </div>
+    </div>
+    <div id="asset-content" style="display:none">
+      <!-- KPI cards -->
+      <div class="kpi-cards" id="asset-kpis"></div>
+      <!-- Buy & Hold equity + DD -->
+      <div class="section">
+        <div class="section-header"><h2>Buy & Hold — Equity + Drawdown</h2></div>
+        <div style="position:relative"><div class="kpi-overlay" id="bh-kpi-overlay"></div><div class="chart-box" id="bh-eq-chart"></div></div>
+      </div>
+      <!-- Heatmap mensual -->
+      <div class="section">
+        <div class="section-header"><h2>Retornos Mensuales (%)</h2></div>
+        <div class="heatmap-wrap" id="heatmap-wrap"></div>
+      </div>
+      <!-- Barras anuales + distribución OOS -->
+      <div class="row2">
+        <div class="section">
+          <div class="section-header"><h2>Retorno Anual (%)</h2></div>
+          <div class="chart-half" id="yearly-ret-chart"></div>
+        </div>
+        <div class="section">
+          <div class="section-header"><h2>Contexto OOS — Retorno</h2></div>
+          <div style="padding:6px 16px 0;font-size:10px;color:var(--text2)">Percentil alto = año fácil para el activo. Si tu estrategia LONG gana en un año fácil, puede ser mérito del mercado, no de la estrategia.</div>
+          <div class="chart-half" id="oos-ret-ctx-chart"></div>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="section">
+          <div class="section-header"><h2>Max Drawdown Anual (%)</h2></div>
+          <div class="chart-half" id="yearly-dd-chart"></div>
+        </div>
+        <div class="section">
+          <div class="section-header"><h2>Contexto OOS — Drawdown</h2></div>
+          <div style="padding:6px 16px 0;font-size:10px;color:var(--text2)">Percentil alto = año con poco drawdown (suave). Tu estrategia debería probarse en años duros (percentil bajo) para demostrar robustez real.</div>
+          <div class="chart-half" id="oos-dd-ctx-chart"></div>
+        </div>
+      </div>
+      <!-- Estacionalidad + ATR -->
+      <div class="row2">
+        <div class="section">
+          <div class="section-header"><h2>Estacionalidad — Retorno Medio por Mes</h2></div>
+          <div class="chart-half" id="seasonality-chart"></div>
+        </div>
+        <div class="section">
+          <div class="section-header"><h2>Volatilidad (ATR 14) en el Tiempo</h2></div>
+          <div class="chart-half" id="atr-timeline-chart"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- ANÁLISIS DD                                                            -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="panel-ddanalysis">
+  <div class="main">
+    <div style="padding:0 0 8px;font-size:12px;color:var(--text2)">
+      ¿Tu estrategia amortigua o amplifica los drawdowns del mercado? Si el activo tiene su peor año, ¿la estrategia también?
+    </div>
+    <!-- Ranking table -->
+    <div class="section">
+      <div class="section-header"><h2>Ranking DD por Año — Activo vs Estrategia</h2></div>
+      <div style="overflow-x:auto"><table class="pnl" id="dd-rank-table"></table></div>
+    </div>
+    <!-- Scatter + DD Ratio -->
+    <div class="row2">
+      <div class="section">
+        <div class="section-header"><h2>Asset DD vs Strategy DD</h2></div>
+        <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">Encima de la diagonal = la estrategia amortigua. Debajo = amplifica.</div>
+        <div class="chart-half" id="dd-scatter-chart"></div>
+      </div>
+      <div class="section">
+        <div class="section-header"><h2>DD Ratio por Año (vs mediana)</h2></div>
+        <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">Cada barra = ratio del año / ratio mediano. Por encima de 1x = la estrategia sufrió más de lo normal ese año.</div>
+        <div class="chart-half" id="dd-ratio-chart"></div>
+      </div>
+    </div>
+    <!-- Timeline overlay -->
+    <div class="section">
+      <div class="section-header"><h2>DD Timeline — Activo vs Estrategia</h2></div>
+      <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">¿Los drawdowns de la estrategia coinciden con los del mercado o aparecen en momentos tranquilos?</div>
+      <div class="chart-box" id="dd-timeline-chart"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- KPIs ANUALES                                                           -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="panel-kpiyear">
+  <div class="main">
+    <div style="padding:0 0 8px;font-size:12px;color:var(--text2)">
+      Un PF total de 2.0 puede esconder años inconsistentes. Desglosa cada KPI año a año.
+    </div>
+    <div class="section">
+      <div class="section-header"><h2>KPIs por Año</h2></div>
+      <div class="heatmap-wrap" id="kpi-year-wrap"></div>
+    </div>
+    <div class="section">
+      <div class="section-header"><h2>OOS en distribución IS</h2></div>
+      <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">Cada barra muestra la distribución IS (caja = IQR, bigotes = 1.5×IQR). Los puntos son los años OOS. Verde = dentro del rango IS. Rojo = fuera.</div>
+      <div id="kpi-bp-container" style="padding:12px 16px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- MONKEY TEST                                                            -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="panel-monkey">
+  <div class="main">
+    <div style="padding:0 0 8px;font-size:12px;color:var(--text2)">
+      ¿Tu estrategia bate al azar? Generamos 200 estrategias aleatorias por año con las mismas barras de salida. Si no bates al 70% de los monos, tu edge puede ser ruido.
+    </div>
+    <div class="kpi-cards" id="monkey-kpis"></div>
+    <!-- Per-year equity cards -->
+    <div class="section">
+      <div class="section-header"><h2>Equity por Año — Estrategia vs 200 Monos</h2></div>
+      <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">Cada año empieza en 0. Gris = monos. Naranja = tu estrategia. ¿Destaca del ruido año a año?</div>
+      <div id="monkey-year-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px;padding:12px 16px"></div>
+    </div>
+    <!-- Box plots per year -->
+    <div class="section">
+      <div class="section-header"><h2>Percentil de la Estrategia vs Monos — por Año</h2></div>
+      <div style="padding:4px 16px 0;font-size:10px;color:var(--text2)">Cada bigote = distribución de 200 monos. El punto = tu estrategia. Verde = bate p70+. Rojo = por debajo de p30.</div>
+      <div id="monkey-bp-container" style="padding:12px 16px"></div>
+    </div>
+    <!-- Score summary -->
+    <div class="section">
+      <div class="section-header"><h2>Monkey Test Score</h2></div>
+      <div style="overflow-x:auto"><table class="pnl" id="monkey-score-table"></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- VISUALIZACIÓN                                                          -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="panel-viz">
+  <div style="display:flex;height:calc(100vh - 90px)">
+    <div id="viz-chart" style="flex:1;background:#1a1a2e"></div>
+    <div id="viz-sidebar" style="width:280px;background:#16213e;border-left:1px solid #0f1a2e;overflow-y:auto;font-size:11px">
+      <div style="padding:8px 10px;background:#0f1a2e;color:white;font-weight:700;font-size:11px;position:sticky;top:0;z-index:1;display:flex;justify-content:space-between"><span>Trades</span><span id="viz-trade-count" style="font-weight:400;color:#888"></span></div>
+      <div id="viz-trade-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- STRATEGY ANALYZER                                                      -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="tab-panel" id="panel-strategy">
+  <div class="controls" id="strat-controls">
+    <div class="ctrl-row">
+      <div class="ctrl-group">
+        <span class="label">OOS desde</span>
+        <input type="date" class="oos-input" id="strat-oos-start-date" value="2025-01-01">
+      </div>
+      <div class="ctrl-group">
+        <span class="label">OOS hasta</span>
+        <input type="date" class="oos-input" id="strat-oos-end-date">
+      </div>
+      <div class="sep"></div>
+      <div class="ctrl-group">
+        <span class="label">Scatter color</span>
+        <div class="radio-group" id="color-mode">
+          <button class="radio-btn active" data-cm="isoos">IS/OOS</button>
+          <button class="radio-btn" data-cm="exit">Exit Type</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="main">
+    <div id="strat-content">
+      <div class="section">
+        <div class="section-header"><h2>Equity Curve + Drawdown &nbsp;<span class="badge badge-is">IS</span> <span class="badge badge-oos">OOS</span></h2></div>
+        <div style="position:relative"><div class="kpi-overlay" id="kpi-overlay"></div><div id="eq-chart" style="width:100%;height:700px"></div></div>
+      </div>
+      <div class="section">
+        <div class="section-header"><h2>MFE vs MAE</h2><span style="font-size:10px;color:var(--text2);font-weight:400;font-family:monospace">XS = MFE / (MFE + |MAE|)</span></div>
+        <div style="padding:4px 16px 0;font-size:11px;font-weight:600;color:var(--text)" id="scatter-xs-info"></div>
+        <div class="chart-box" id="scatter-chart"></div>
+      </div>
+      <div class="section">
+        <div class="section-header"><h2>XS by Year</h2></div>
+        <div class="chart-half" id="xs-year-chart"></div>
+      </div>
+      <div class="row2">
+        <div class="section">
+          <div class="section-header"><h2>Mediana Anual — IS vs OOS</h2></div>
+          <div style="overflow-x:auto"><table class="pnl" id="stats-table"></table></div>
+        </div>
+        <div class="section">
+          <div class="section-header"><h2>vs Peor Año IS</h2></div>
+          <div style="overflow-x:auto"><table class="pnl" id="worst-table"></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════════════════
+// GLOBAL STATE
+// ════════════════════════════════════════════════════════════════════════════
+const DATA_START_YEAR = 2016;
+const DATA_END_YEAR = Math.max(2026, new Date().getFullYear());
+
+const S = {
+  // Asset data
+  bars: [], atrArr: null, atrMap: null, barSets: [], activeBarSet: null,
+  // Strategy data
+  trades: [],
+  // Config
+  oosStartDate: '2025-01-01', oosEndDate: '', norm: 'raw', colorMode: 'isoos',
+  activeTab: 'asset',
+};
+
+const ANALYZER_DB = 'sqx_institutional_analyzer_state';
+const STRATEGY_STATE_KEY = 'strategy_analyzer_v1';
+let strategyPersistTimer = null;
+
+// ════════════════════════════════════════════════════════════════════════════
+// DATE & FORMAT UTILS
+// ════════════════════════════════════════════════════════════════════════════
+function parseCsvDate(s) {
+  s = (s || '').trim();
+  // Acepta "YYYYMMDD HH:MM:SS[.SSS]" (formato SQX) o "YYYY-MM-DD HH:MM:SS" (ISO).
+  if (s.length >= 17 && s[8] === ' ') {
+    return new Date(`${s.substring(0,4)}-${s.substring(4,6)}-${s.substring(6,8)}T${s.substring(9,17)}`);
+  }
+  return new Date(s.replace(' ', 'T'));
+}
+function parseTradeDate(v) {
+  if (!v) return null;
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if (typeof v === 'number') { const d = new Date((v - 25569) * 86400000); return isNaN(d.getTime()) ? null : d; }
+  const s = String(v).trim();
+  if (!s) return null;
+  const iso = s.replace(/\./g, '-').replace(' ', 'T');
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d;
+}
+function fmtDate(d) { if (!d || isNaN(d.getTime())) return ''; return d.toISOString().substring(0, 10); }
+function parseInputDate(value, endOfDay = false) {
+  if (!value) return null;
+  const d = new Date(value + (endOfDay ? 'T23:59:59.999' : 'T00:00:00'));
+  return isNaN(d.getTime()) ? null : d;
+}
+function getOOSWindow() {
+  let start = parseInputDate(S.oosStartDate);
+  let end = parseInputDate(S.oosEndDate, true);
+  if (start && end && end < start) [start, end] = [parseInputDate(S.oosEndDate), parseInputDate(S.oosStartDate, true)];
+  return { start, end };
+}
+function getOOSStartDate() { return getOOSWindow().start; }
+function getOOSEndDate() { return getOOSWindow().end; }
+function isDateInOOS(date) {
+  if (!date || isNaN(date.getTime())) return false;
+  const start = getOOSStartDate();
+  const end = getOOSEndDate();
+  return !!start && date >= start && (!end || date <= end);
+}
+function isTradeOOS(t) { return isDateInOOS(t.openTime); }
+function isYearOOS(year) {
+  const start = getOOSStartDate();
+  if (!start) return false;
+  const end = getOOSEndDate();
+  const yearStart = new Date(`${year}-01-01T00:00:00`);
+  const yearEnd = new Date(`${year}-12-31T23:59:59.999`);
+  return yearEnd >= start && (!end || yearStart <= end);
+}
+function buildOOSMarkArea(labels) {
+  if (!labels.length) return [];
+  const areas = [];
+  let rangeStart = null;
+  for (let i = 0; i < labels.length; i++) {
+    const inOOS = isDateInOOS(new Date(labels[i] + 'T00:00:00'));
+    if (inOOS && rangeStart === null) rangeStart = labels[i];
+    if ((!inOOS || i === labels.length - 1) && rangeStart !== null) {
+      const rangeEnd = inOOS && i === labels.length - 1 ? labels[i] : labels[Math.max(0, i - 1)];
+      areas.push([{ xAxis: rangeStart, itemStyle: { color: 'rgba(251,146,60,0.07)' } }, { xAxis: rangeEnd }]);
+      rangeStart = null;
+    }
+  }
+  return areas;
+}
+function fmtNum(v) {
+  if (v == null || isNaN(v)) return '-';
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (Math.abs(v) >= 1e3) return v.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (Math.abs(v) >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+function fmtPct(v) { return (v * 100).toFixed(1) + '%'; }
+function pnlClass(v) { return v > 0.01 ? 'pos' : v < -0.01 ? 'neg' : ''; }
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+const MONTHS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+// ════════════════════════════════════════════════════════════════════════════
+// TAB SYSTEM
+// ════════════════════════════════════════════════════════════════════════════
+function switchTab(tab) {
+  S.activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  scheduleStrategyPersist();
+  requestAnimationFrame(() => {
+    resizeAllCharts();
+    if (tab === 'viz' && S.bars.length && S.trades.length && !vizChart) renderViz();
+    if (tab === 'viz' && vizChart) vizChart.applyOptions({ width: document.getElementById('viz-chart').clientWidth });
+  });
+}
+
+function initTabs() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      switchTab(btn.dataset.tab);
+    });
+  });
+}
+
+function resizeAllCharts() {
+  Object.values(assetCharts).forEach(c => c && c.resize());
+  Object.values(ddCharts).forEach(c => c && c.resize());
+  monkeyDynCharts.forEach(c => c && c.resize());
+  Object.values(stratCharts).forEach(c => c && c.resize());
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// PARSE CSV + ATR
+// ════════════════════════════════════════════════════════════════════════════
+function parseBars(text) {
+  const lines = text.trim().split('\n');
+  const bars = [];
+  // Detección automática de header: si la 1ª línea NO parsea como fecha → es header.
+  // Funciona para CSVs con o sin header en formato DateTime,Open,High,Low,Close.
+  const firstCells = (lines[0] || '').split(',');
+  const firstDate = parseCsvDate((firstCells[0] || '').trim());
+  const startIdx = (firstCells.length >= 5 && !isNaN(firstDate?.getTime?.())) ? 0 : 1;
+  for (let i = startIdx; i < lines.length; i++) {
+    const p = lines[i].split(',');
+    if (p.length < 5) continue;
+    const date = parseCsvDate(p[0].trim());
+    if (isNaN(date.getTime())) continue;
+    bars.push({
+      date, open: parseFloat(p[1]), high: parseFloat(p[2]),
+      low: parseFloat(p[3]), close: parseFloat(p[4]),
+    });
+  }
+  return bars;
+}
+
+function computeATR(bars, period = 14) {
+  const n = bars.length;
+  const atr = new Float64Array(n);
+  if (n < period + 1) return atr;
+  let sum = 0;
+  for (let i = 1; i <= period; i++) {
+    const tr = Math.max(bars[i].high - bars[i].low, Math.abs(bars[i].high - bars[i-1].close), Math.abs(bars[i].low - bars[i-1].close));
+    sum += tr;
+  }
+  atr[period] = sum / period;
+  for (let i = period + 1; i < n; i++) {
+    const tr = Math.max(bars[i].high - bars[i].low, Math.abs(bars[i].high - bars[i-1].close), Math.abs(bars[i].low - bars[i-1].close));
+    atr[i] = (atr[i - 1] * (period - 1) + tr) / period;
+  }
+  return atr;
+}
+
+function buildAtrMap(bars, atr) {
+  const map = new Map();
+  for (let i = 0; i < bars.length; i++) {
+    if (atr[i] > 0) map.set(bars[i].date.getTime(), atr[i]);
+  }
+  return map;
+}
+
+function inferTimeframeMs(bars) {
+  if (bars.length < 2) return 0;
+  const diffs = [];
+  const limit = Math.min(bars.length, 1000);
+  for (let i = 1; i < limit; i++) {
+    const diff = bars[i].date - bars[i - 1].date;
+    if (diff > 0) diffs.push(diff);
+  }
+  return median(diffs);
+}
+function formatTimeframe(ms) {
+  const min = Math.round(ms / 60000);
+  const known = { 1: 'M1', 5: 'M5', 15: 'M15', 30: 'M30', 60: 'H1', 240: 'H4', 1440: 'D1', 10080: 'W1' };
+  if (known[min]) return known[min];
+  if (min < 60) return `M${min}`;
+  if (min < 1440 && min % 60 === 0) return `H${min / 60}`;
+  if (min >= 1440 && min % 1440 === 0) return `D${min / 1440}`;
+  return `${min}m`;
+}
+function prepareBarSet(name, bars) {
+  const sorted = bars.slice().sort((a, b) => a.date - b.date);
+  const atrArr = computeATR(sorted, 14);
+  const atrMap = buildAtrMap(sorted, atrArr);
+  const stepMs = inferTimeframeMs(sorted);
+  return {
+    name,
+    bars: sorted,
+    atrArr,
+    atrMap,
+    atrTimes: [...atrMap.keys()].sort((a, b) => a - b),
+    stepMs,
+    label: stepMs ? formatTimeframe(stepMs) : 'TF',
+  };
+}
+function choosePrimaryBarSet(sets) {
+  return sets.slice().sort((a, b) => {
+    if (a.stepMs && b.stepMs && a.stepMs !== b.stepMs) return a.stepMs - b.stepMs;
+    return b.bars.length - a.bars.length;
+  })[0] || null;
+}
+function setPrimaryBarSet(set) {
+  S.activeBarSet = set || null;
+  S.bars = set ? set.bars : [];
+  S.atrArr = set ? set.atrArr : null;
+  S.atrMap = set ? set.atrMap : null;
+}
+function findNearestATR(barSet, date) {
+  if (!barSet || !barSet.atrMap || !barSet.atrTimes || !barSet.atrTimes.length || !date) return null;
+  const target = date.getTime();
+  const tolerance = Math.max(barSet.stepMs || 3600000, 3600000);
+  const times = barSet.atrTimes;
+  let lo = 0, hi = times.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] < target) lo = mid + 1; else hi = mid;
+  }
+  let best = null, bestDist = Infinity;
+  for (const ts of [times[lo - 1], times[lo], times[lo + 1]]) {
+    if (ts == null) continue;
+    const dist = Math.abs(ts - target);
+    if (dist < bestDist) { bestDist = dist; best = barSet.atrMap.get(ts); }
+  }
+  return bestDist <= tolerance ? best : null;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// MAPA DEL ACTIVO — computations
+// ════════════════════════════════════════════════════════════════════════════
+function computeAssetStats() {
+  const bars = S.bars;
+  if (!bars.length) return null;
+
+  // Daily close indexed by date string (YYYY-MM-DD)
+  // Aggregate to daily bars (last bar of each day)
+  const dailyMap = new Map();
+  for (const b of bars) {
+    const key = fmtDate(b.date);
+    dailyMap.set(key, b);
+  }
+  const dailyBars = [...dailyMap.values()].sort((a, b) => a.date - b.date);
+
+  // Monthly returns
+  const monthlyRet = {}; // { "YYYY-MM": return% }
+  const monthlyBars = new Map(); // { "YYYY-MM": { first, last } }
+  for (const b of dailyBars) {
+    const ym = `${b.date.getFullYear()}-${String(b.date.getMonth()+1).padStart(2,'0')}`;
+    if (!monthlyBars.has(ym)) monthlyBars.set(ym, { first: b, last: b });
+    else monthlyBars.get(ym).last = b;
+  }
+  for (const [ym, { first, last }] of monthlyBars) {
+    monthlyRet[ym] = ((last.close - first.open) / first.open) * 100;
+  }
+
+  // Yearly returns & drawdowns
+  const yearlyMap = new Map(); // { year: { first, last, bars[] } }
+  for (const b of dailyBars) {
+    const y = b.date.getFullYear();
+    if (!yearlyMap.has(y)) yearlyMap.set(y, { first: b, last: b, bars: [b] });
+    else { yearlyMap.get(y).last = b; yearlyMap.get(y).bars.push(b); }
+  }
+
+  const yearlyStats = [];
+  for (const [year, { first, last, bars: yBars }] of yearlyMap) {
+    const ret = ((last.close - first.open) / first.open) * 100;
+    // Max DD within year
+    let hwm = -Infinity, maxDD = 0;
+    for (const b of yBars) {
+      if (b.close > hwm) hwm = b.close;
+      const dd = ((b.close - hwm) / hwm) * 100;
+      if (dd < maxDD) maxDD = dd;
+    }
+    yearlyStats.push({ year, ret, maxDD, nBars: yBars.length });
+  }
+  yearlyStats.sort((a, b) => a.year - b.year);
+
+  // Buy & Hold equity (% return from start) and drawdown (% from peak price)
+  const firstClose = dailyBars[0].open;
+  const bhEquity = [];
+  const bhDD = [];
+  let bhPeakPrice = -Infinity;
+  for (const b of dailyBars) {
+    const eq = ((b.close - firstClose) / firstClose) * 100;
+    bhEquity.push({ date: fmtDate(b.date), value: eq });
+    if (b.close > bhPeakPrice) bhPeakPrice = b.close;
+    const dd = ((b.close - bhPeakPrice) / bhPeakPrice) * 100;
+    bhDD.push({ date: fmtDate(b.date), value: dd });
+  }
+
+  // Overall stats
+  const lastClose = dailyBars[dailyBars.length - 1].close;
+  const totalYears = (dailyBars[dailyBars.length-1].date - dailyBars[0].date) / (365.25 * 86400000);
+  const totalReturn = ((lastClose - firstClose) / firstClose) * 100;
+  const cagr = (Math.pow(lastClose / firstClose, 1 / totalYears) - 1) * 100;
+  let globalHWM = -Infinity, globalMaxDD = 0;
+  for (const b of dailyBars) {
+    if (b.close > globalHWM) globalHWM = b.close;
+    const dd = ((b.close - globalHWM) / globalHWM) * 100;
+    if (dd < globalMaxDD) globalMaxDD = dd;
+  }
+  const calmar = globalMaxDD < -0.01 ? Math.abs(cagr / globalMaxDD) : 99;
+
+  // Seasonality: average return per month
+  const monthBuckets = Array.from({length: 12}, () => []);
+  for (const [ym, ret] of Object.entries(monthlyRet)) {
+    const m = parseInt(ym.split('-')[1]) - 1;
+    monthBuckets[m].push(ret);
+  }
+  const seasonality = monthBuckets.map(arr => arr.length ? arr.reduce((a,b) => a + b, 0) / arr.length : 0);
+
+  return {
+    dailyBars, monthlyRet, yearlyStats,
+    bhEquity, bhDD,
+    totalReturn, cagr, globalMaxDD, calmar, totalYears,
+    seasonality, firstClose, lastClose,
+    firstDate: dailyBars[0].date, lastDate: dailyBars[dailyBars.length-1].date,
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// MAPA DEL ACTIVO — charts
+// ════════════════════════════════════════════════════════════════════════════
+const assetCharts = {};
+
+function initAssetCharts() {
+  assetCharts.bhEq = echarts.init(document.getElementById('bh-eq-chart'));
+  assetCharts.yearlyRet = echarts.init(document.getElementById('yearly-ret-chart'));
+  assetCharts.yearlyDD = echarts.init(document.getElementById('yearly-dd-chart'));
+  assetCharts.oosRetCtx = echarts.init(document.getElementById('oos-ret-ctx-chart'));
+  assetCharts.oosDDCtx = echarts.init(document.getElementById('oos-dd-ctx-chart'));
+  assetCharts.seasonality = echarts.init(document.getElementById('seasonality-chart'));
+  assetCharts.atrTimeline = echarts.init(document.getElementById('atr-timeline-chart'));
+  window.addEventListener('resize', () => resizeAllCharts());
+}
+
+function renderAsset() {
+  const stats = computeAssetStats();
+  if (!stats) return;
+  const oosYears = stats.yearlyStats.filter(y => isYearOOS(y.year)).map(y => y.year);
+
+  renderAssetKPIs(stats);
+  renderBuyHold(stats);
+  renderHeatmap(stats, oosYears);
+  renderYearlyRetChart(stats, oosYears);
+  renderYearlyDDChart(stats, oosYears);
+  renderOOSRetContext(stats, oosYears);
+  renderOOSDDContext(stats, oosYears);
+  renderSeasonality(stats);
+  renderATRTimeline();
+}
+
+function renderAssetKPIs(stats) {
+  const el = document.getElementById('asset-kpis');
+  const biasLabel = stats.cagr > 5 ? 'Long Bias' : stats.cagr < -2 ? 'Short Bias' : 'Neutral';
+  const biasClass = stats.cagr > 5 ? 'badge-green' : stats.cagr < -2 ? 'badge-red' : 'badge-info';
+  el.innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">CAGR</div><div class="kpi-value">${stats.cagr.toFixed(1)}%</div><div class="kpi-sub">${stats.totalYears.toFixed(1)} años</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Return</div><div class="kpi-value">${stats.totalReturn.toFixed(0)}%</div><div class="kpi-sub">${fmtDate(stats.firstDate)} — ${fmtDate(stats.lastDate)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" style="color:var(--neg-text)">${stats.globalMaxDD.toFixed(1)}%</div></div>
+    <div class="kpi-card"><div class="kpi-label">Calmar</div><div class="kpi-value">${stats.calmar.toFixed(2)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Sesgo</div><div class="kpi-value"><span class="${biasClass} badge">${biasLabel}</span></div><div class="kpi-sub">CAGR ${stats.cagr > 0 ? '+' : ''}${stats.cagr.toFixed(1)}%/a</div></div>
+    <div class="kpi-card"><div class="kpi-label">Barras</div><div class="kpi-value">${S.bars.length.toLocaleString()}</div><div class="kpi-sub">${stats.yearlyStats.length} años${S.activeBarSet ? ' · ' + S.activeBarSet.label : ''}</div></div>
+  `;
+}
+
+function renderBuyHold(stats) {
+  const labels = stats.bhEquity.map(d => d.date);
+  const eq = stats.bhEquity.map(d => d.value);
+  const dd = stats.bhDD.map(d => d.value);
+
+  const oosMask = labels.map(l => isDateInOOS(new Date(l + 'T00:00:00')));
+  const eqIS = eq.map((v, i) => oosMask[i] ? null : v);
+  const eqOOS = eq.map((v, i) => oosMask[i] ? v : null);
+  const ddIS = dd.map((v, i) => oosMask[i] ? null : v);
+  const ddOOS = dd.map((v, i) => oosMask[i] ? v : null);
+
+  // Year separators
+  const yl = []; let py = null;
+  for (let i = 0; i < labels.length; i++) {
+    const y = labels[i].substring(0, 4);
+    if (py && y !== py) yl.push({ xAxis: i, label: { formatter: y, fontSize: 9, color: '#666', position: 'end' }, lineStyle: { color: '#bdbdbd', type: 'dashed', width: 1 } });
+    py = y;
+  }
+
+  const oosArea = buildOOSMarkArea(labels);
+
+  const yf = v => Math.abs(v) >= 100 ? v.toFixed(0) + '%' : v.toFixed(1) + '%';
+
+  assetCharts.bhEq.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: params => {
+        let h = `<b>${params[0].axisValue}</b>`;
+        for (const p of params) { if (p.value != null) h += `<br>${p.marker} ${p.seriesName}: ${Number(p.value).toFixed(2)}%`; }
+        return h;
+      }
+    },
+    legend: { data: ['IS', 'OOS'], top: 8, textStyle: { fontSize: 11 } },
+    grid: [{ left: 70, right: 30, top: 45, bottom: '38%' }, { left: 70, right: 30, top: '68%', bottom: 50 }],
+    dataZoom: [{ type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 }],
+    xAxis: [
+      { type: 'category', data: labels, boundaryGap: false, gridIndex: 0, axisLabel: { show: false } },
+      { type: 'category', data: labels, boundaryGap: false, gridIndex: 1, axisLabel: { rotate: 45, fontSize: 9, interval: 'auto' } }
+    ],
+    yAxis: [
+      { type: 'value', gridIndex: 0, axisLabel: { formatter: yf }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } }, name: 'Return (%)', nameTextStyle: { fontSize: 10, color: '#999' } },
+      { type: 'value', gridIndex: 1, max: 0, axisLabel: { formatter: yf }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } }, name: 'Drawdown (%)', nameTextStyle: { fontSize: 10, color: '#999' } }
+    ],
+    series: [
+      { name: 'IS', type: 'line', data: eqIS, showSymbol: false, xAxisIndex: 0, yAxisIndex: 0, lineStyle: { width: 2, color: '#546E7A' }, itemStyle: { color: '#546E7A' }, markLine: { silent: true, symbol: 'none', data: yl }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined },
+      { name: 'OOS', type: 'line', data: eqOOS, showSymbol: false, xAxisIndex: 0, yAxisIndex: 0, lineStyle: { width: 2.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' } },
+      { name: 'IS DD', type: 'line', data: ddIS, showSymbol: false, xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: '#546E7A' }, itemStyle: { color: '#546E7A' }, areaStyle: { color: '#546E7A', opacity: 0.12 }, markLine: { silent: true, symbol: 'none', data: yl }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined },
+      { name: 'OOS DD', type: 'line', data: ddOOS, showSymbol: false, xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' }, areaStyle: { color: '#FB923C', opacity: 0.12 } },
+    ]
+  }, true);
+
+  // KPI overlay
+  const bhEl = document.getElementById('bh-kpi-overlay');
+  const isIdx = oosMask.map((isOOS, i) => isOOS ? null : i).filter(i => i !== null);
+  const oosIdx = oosMask.map((isOOS, i) => isOOS ? i : null).filter(i => i !== null);
+  const isRet = isIdx.length ? eq[isIdx[isIdx.length - 1]] : 0;
+  const oosRet = oosIdx.length ? eq[oosIdx[oosIdx.length - 1]] - (oosIdx[0] > 0 ? eq[oosIdx[0] - 1] : 0) : null;
+  let h = '<table style="border-collapse:collapse;font-size:10px;font-family:Inter,sans-serif">';
+  h += `<tr><td style="padding:1px 6px;font-weight:600">IS Return</td><td style="padding:1px 6px;text-align:right;color:#546E7A">${isRet.toFixed(1)}%</td></tr>`;
+  if (oosRet !== null) h += `<tr><td style="padding:1px 6px;font-weight:600">OOS Return</td><td style="padding:1px 6px;text-align:right;color:#FB923C">${oosRet.toFixed(1)}%</td></tr>`;
+  h += '</table>';
+  bhEl.innerHTML = h;
+}
+
+function renderHeatmap(stats, oosYears) {
+  const wrap = document.getElementById('heatmap-wrap');
+  const years = stats.yearlyStats.map(y => y.year);
+
+  // Transposed: months as rows, years as columns
+  let h = '<table class="heatmap"><thead><tr><th>Mes</th>';
+  for (const year of years) {
+    const isOOS = oosYears.includes(year);
+    h += `<th${isOOS ? ' style="background:var(--oos-color)"' : ''}>${year}</th>`;
+  }
+  h += '<th>Media</th></tr></thead><tbody>';
+
+  for (let m = 0; m < 12; m++) {
+    h += `<tr><td>${MONTHS[m]}</td>`;
+    for (const year of years) {
+      const key = `${year}-${String(m+1).padStart(2,'0')}`;
+      const val = stats.monthlyRet[key];
+      const isOOS = oosYears.includes(year);
+      if (val !== undefined) {
+        const intensity = Math.min(1, Math.abs(val) / 8);
+        const bg = val >= 0
+          ? `rgba(27,94,32,${0.08 + intensity * 0.35})`
+          : `rgba(183,28,28,${0.08 + intensity * 0.35})`;
+        const cls = isOOS ? ' oos-cell' : '';
+        h += `<td style="background:${bg}" class="${cls}">${val.toFixed(1)}</td>`;
+      } else {
+        h += '<td style="color:#ccc">-</td>';
+      }
+    }
+    // Monthly average
+    const avg = stats.seasonality[m];
+    const cls = pnlClass(avg / 100);
+    h += `<td class="${cls}" style="font-weight:600">${avg.toFixed(1)}</td></tr>`;
+  }
+
+  // Total row (yearly returns)
+  h += '<tr class="sep-row"><td style="font-weight:700">Total</td>';
+  for (const year of years) {
+    const ys = stats.yearlyStats.find(y => y.year === year);
+    const yr = ys ? ys.ret : 0;
+    const cls = pnlClass(yr / 100);
+    const isOOS = oosYears.includes(year);
+    h += `<td class="total ${cls}${isOOS ? ' oos-cell' : ''}">${yr.toFixed(1)}</td>`;
+  }
+  const avgYear = stats.yearlyStats.reduce((a, y) => a + y.ret, 0) / stats.yearlyStats.length;
+  h += `<td class="total" style="font-weight:700">${avgYear.toFixed(1)}</td></tr>`;
+  h += '</tbody></table>';
+  wrap.innerHTML = h;
+}
+
+function renderYearlyRetChart(stats, oosYears) {
+  const years = stats.yearlyStats.map(y => String(y.year));
+  const rets = stats.yearlyStats.map(y => y.ret);
+  const colors = stats.yearlyStats.map(y => oosYears.includes(y.year) ? '#FB923C' : (y.ret >= 0 ? '#546E7A' : '#EF5350'));
+  const avgRet = rets.reduce((a, b) => a + b, 0) / rets.length;
+
+  assetCharts.yearlyRet.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => `${p[0].axisValue}<br>Return: <b>${p[0].value.toFixed(1)}%</b>` },
+    grid: { left: 50, right: 20, top: 30, bottom: 40 },
+    xAxis: { type: 'category', data: years, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', axisLabel: { formatter: v => v.toFixed(0) + '%' }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: rets.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '60%', label: { show: true, position: 'outside', fontSize: 9, formatter: p => p.value.toFixed(1) + '%' },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#9E9E9E', type: 'dashed' },
+        data: [{ yAxis: avgRet, label: { formatter: 'Media ' + avgRet.toFixed(1) + '%', fontSize: 9, color: '#666' } }, { yAxis: 0 }] }
+    }]
+  }, true);
+}
+
+function renderYearlyDDChart(stats, oosYears) {
+  const years = stats.yearlyStats.map(y => String(y.year));
+  const dds = stats.yearlyStats.map(y => y.maxDD);
+  const colors = stats.yearlyStats.map(y => oosYears.includes(y.year) ? '#FB923C' : '#EF5350');
+  const avgDD = dds.reduce((a, b) => a + b, 0) / dds.length;
+
+  assetCharts.yearlyDD.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => `${p[0].axisValue}<br>Max DD: <b>${p[0].value.toFixed(1)}%</b>` },
+    grid: { left: 50, right: 20, top: 30, bottom: 40 },
+    xAxis: { type: 'category', data: years, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', max: 0, axisLabel: { formatter: v => v.toFixed(0) + '%' }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: dds.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '60%', label: { show: true, position: 'inside', fontSize: 9, formatter: p => p.value.toFixed(1) + '%' },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#9E9E9E', type: 'dashed' },
+        data: [{ yAxis: avgDD, label: { formatter: 'Media ' + avgDD.toFixed(1) + '%', fontSize: 9, color: '#666' } }] }
+    }]
+  }, true);
+}
+
+function renderOOSRetContext(stats, oosYears) {
+  if (!oosYears.length) { assetCharts.oosRetCtx.clear(); return; }
+  const rets = stats.yearlyStats.map(y => y.ret);
+  const sorted = rets.slice().sort((a, b) => a - b);
+  const nYears = sorted.length;
+
+  // Histogram
+  const min = Math.floor(Math.min(...rets) / 5) * 5 - 5;
+  const max = Math.ceil(Math.max(...rets) / 5) * 5 + 5;
+  const binSize = 5;
+  const bins = []; const binLabels = [];
+  for (let b = min; b < max; b += binSize) {
+    binLabels.push(`${b}..${b+binSize}%`);
+    bins.push(rets.filter(r => r >= b && r < b + binSize).length);
+  }
+
+  // Mark each OOS year individually
+  const oosLines = [];
+  const oosInfo = [];
+  for (const y of oosYears) {
+    const ys = stats.yearlyStats.find(s => s.year === y);
+    if (!ys) continue;
+    const rank = sorted.filter(r => r <= ys.ret).length;
+    const pctile = Math.round((rank / nYears) * 100);
+    const binIdx = Math.max(0, Math.min(binLabels.length - 1, Math.floor((ys.ret - min) / binSize)));
+    oosLines.push({ xAxis: binLabels[binIdx], label: { formatter: `${y}: ${ys.ret.toFixed(1)}% (p${pctile})`, color: '#FB923C', fontSize: 10, fontWeight: 700 } });
+    oosInfo.push(`${y}=p${pctile}`);
+  }
+
+  assetCharts.oosRetCtx.setOption({
+    backgroundColor: 'transparent',
+    title: { text: `Contexto: ${oosInfo.join(', ')}`, left: 'center', top: 6, textStyle: { fontSize: 12, fontWeight: 600 } },
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } } },
+    grid: { left: 50, right: 20, top: 45, bottom: 40 },
+    xAxis: { type: 'category', data: binLabels, axisLabel: { rotate: 45, fontSize: 8 } },
+    yAxis: { type: 'value', name: 'Años', nameTextStyle: { fontSize: 10 }, minInterval: 1, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: bins, barWidth: '70%', itemStyle: { color: '#546E7A', opacity: 0.5 },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#FB923C', width: 2.5, type: 'solid' }, data: oosLines }
+    }]
+  }, true);
+}
+
+function renderOOSDDContext(stats, oosYears) {
+  if (!oosYears.length) { assetCharts.oosDDCtx.clear(); return; }
+  const dds = stats.yearlyStats.map(y => y.maxDD);
+  const sorted = dds.slice().sort((a, b) => a - b);
+  const nYears = sorted.length;
+
+  const min = Math.floor(Math.min(...dds) / 5) * 5 - 5;
+  const max = Math.min(0, Math.ceil(Math.max(...dds) / 5) * 5 + 5);
+  const binSize = 5;
+  const bins = []; const binLabels = [];
+  for (let b = min; b < max; b += binSize) {
+    binLabels.push(`${b}..${b+binSize}%`);
+    bins.push(dds.filter(r => r >= b && r < b + binSize).length);
+  }
+
+  // Mark each OOS year individually
+  const oosLines = [];
+  const oosInfo = [];
+  for (const y of oosYears) {
+    const ys = stats.yearlyStats.find(s => s.year === y);
+    if (!ys) continue;
+    const rank = sorted.filter(r => r <= ys.maxDD).length;
+    const pctile = Math.round((rank / nYears) * 100);
+    const binIdx = Math.max(0, Math.min(binLabels.length - 1, Math.floor((ys.maxDD - min) / binSize)));
+    oosLines.push({ xAxis: binLabels[binIdx], label: { formatter: `${y}: ${ys.maxDD.toFixed(1)}% (p${pctile})`, color: '#FB923C', fontSize: 10, fontWeight: 700 } });
+    oosInfo.push(`${y}=p${pctile}`);
+  }
+
+  assetCharts.oosDDCtx.setOption({
+    backgroundColor: 'transparent',
+    title: { text: `Contexto: ${oosInfo.join(', ')}`, left: 'center', top: 6, textStyle: { fontSize: 12, fontWeight: 600 } },
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } } },
+    grid: { left: 50, right: 20, top: 45, bottom: 40 },
+    xAxis: { type: 'category', data: binLabels, axisLabel: { rotate: 45, fontSize: 8 } },
+    yAxis: { type: 'value', name: 'Años', nameTextStyle: { fontSize: 10 }, minInterval: 1, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: bins, barWidth: '70%', itemStyle: { color: '#EF5350', opacity: 0.4 },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#FB923C', width: 2.5, type: 'solid' }, data: oosLines }
+    }]
+  }, true);
+}
+
+function renderSeasonality(stats) {
+  const colors = stats.seasonality.map(v => v >= 0 ? '#546E7A' : '#EF5350');
+  assetCharts.seasonality.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => `${p[0].axisValue}<br>Retorno medio: <b>${p[0].value.toFixed(2)}%</b>` },
+    grid: { left: 50, right: 20, top: 30, bottom: 40 },
+    xAxis: { type: 'category', data: MONTHS, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', axisLabel: { formatter: v => v.toFixed(1) + '%' }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: stats.seasonality.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '60%', label: { show: true, position: 'outside', fontSize: 9, formatter: p => p.value.toFixed(2) + '%' },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#9E9E9E', type: 'dashed' }, data: [{ yAxis: 0 }] }
+    }]
+  }, true);
+}
+
+function renderATRTimeline() {
+  if (!S.atrArr || !S.bars.length) return;
+
+  // Subsample for performance — take 1 per day
+  const dailyATR = new Map();
+  for (let i = 0; i < S.bars.length; i++) {
+    if (S.atrArr[i] > 0) {
+      const key = fmtDate(S.bars[i].date);
+      dailyATR.set(key, S.atrArr[i]);
+    }
+  }
+  const entries = [...dailyATR.entries()].sort();
+  const labels = entries.map(e => e[0]);
+  const values = entries.map(e => e[1]);
+
+  const oosMask = labels.map(l => isDateInOOS(new Date(l + 'T00:00:00')));
+  const isData = values.map((v, i) => oosMask[i] ? null : v);
+  const oosData = values.map((v, i) => oosMask[i] ? v : null);
+  const oosArea = buildOOSMarkArea(labels);
+
+  assetCharts.atrTimeline.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => { const v = p.find(x => x.value != null); return v ? `${v.axisValue}<br>ATR(14): <b>${Number(v.value).toFixed(2)}</b>` : ''; } },
+    grid: { left: 60, right: 20, top: 30, bottom: 40 },
+    dataZoom: [{ type: 'inside', start: 0, end: 100 }],
+    xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { rotate: 45, fontSize: 9, interval: 'auto' } },
+    yAxis: { type: 'value', name: 'ATR (14)', nameTextStyle: { fontSize: 10, color: '#999' }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [
+      { name: 'IS', type: 'line', data: isData, showSymbol: false, lineStyle: { width: 1.5, color: '#546E7A' }, itemStyle: { color: '#546E7A' }, areaStyle: { color: '#546E7A', opacity: 0.08 }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined },
+      { name: 'OOS', type: 'line', data: oosData, showSymbol: false, lineStyle: { width: 1.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' }, areaStyle: { color: '#FB923C', opacity: 0.08 } },
+    ]
+  }, true);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// DD ANALYSIS
+// ════════════════════════════════════════════════════════════════════════════
+const ddCharts = {};
+
+function initDDCharts() {
+  ddCharts.scatter = echarts.init(document.getElementById('dd-scatter-chart'));
+  ddCharts.ratio = echarts.init(document.getElementById('dd-ratio-chart'));
+  ddCharts.timeline = echarts.init(document.getElementById('dd-timeline-chart'));
+}
+
+function computeYearlyStratDD(trades) {
+  // DD within each year, HWM resets Jan 1 (fair comparison with asset yearly DD)
+  const byYear = {};
+  for (const t of trades) {
+    const y = t.closeTime.getFullYear();
+    if (!byYear[y]) byYear[y] = [];
+    byYear[y].push(t);
+  }
+  const result = {};
+  for (const [year, yTrades] of Object.entries(byYear)) {
+    let eq = 0, hwm = 0, maxDD = 0, hwmAtMaxDD = 0;
+    for (const t of yTrades) {
+      eq += t.pnl;
+      if (eq > hwm) hwm = eq;
+      const dd = eq - hwm;
+      if (dd < maxDD) { maxDD = dd; hwmAtMaxDD = hwm; }
+    }
+    // % sobre el peak total del balance en el momento del peor DD (apples-to-apples con Asset DD)
+    const balStart = yTrades[0].balance - yTrades[0].pnl;
+    const peakBal = balStart + hwmAtMaxDD;
+    const ddPct = peakBal > 0 ? (maxDD / peakBal) * 100 : 0;
+    result[year] = { dd: maxDD, ddPct, nTrades: yTrades.length };
+  }
+  return result;
+}
+
+function renderDDAnalysis() {
+  if (!S.bars.length || !S.trades.length) return;
+
+  const assetStats = computeAssetStats();
+  if (!assetStats) return;
+
+  const stratYearlyDD = computeYearlyStratDD(S.trades);
+
+  // Build combined data: years present in both asset and strategy
+  const assetYears = assetStats.yearlyStats.map(y => y.year);
+  const stratYears = Object.keys(stratYearlyDD).map(Number);
+  const commonYears = assetYears.filter(y => stratYears.includes(y)).sort();
+
+  const rows = commonYears.map(y => {
+    const aDD = assetStats.yearlyStats.find(s => s.year === y).maxDD;
+    const sDD = stratYearlyDD[y].ddPct;
+    return { year: y, assetDD: aDD, stratDD: sDD, isOOS: isYearOOS(y) };
+  });
+
+  // Compute ranks (1 = worst DD)
+  const assetSorted = rows.slice().sort((a, b) => a.assetDD - b.assetDD);
+  const stratSorted = rows.slice().sort((a, b) => a.stratDD - b.stratDD);
+  for (let i = 0; i < assetSorted.length; i++) assetSorted[i].assetRank = i + 1;
+  for (let i = 0; i < stratSorted.length; i++) stratSorted[i].stratRank = i + 1;
+
+  // Merge ranks back
+  const rankMap = {};
+  for (const r of assetSorted) rankMap[r.year] = { assetRank: r.assetRank };
+  for (const r of stratSorted) rankMap[r.year].stratRank = r.stratRank;
+  for (const r of rows) { r.assetRank = rankMap[r.year].assetRank; r.stratRank = rankMap[r.year].stratRank; }
+
+  renderDDRankTable(rows);
+  renderDDScatter(rows);
+  renderDDRatio(rows);
+  renderDDTimeline(assetStats);
+}
+
+function renderDDRankTable(rows) {
+  const n = rows.length;
+  // Compute median raw ratio for normalization
+  const rawRatios = rows.map(r => r.assetDD < -0.01 ? r.stratDD / r.assetDD : 0).filter(r => r > 0).sort((a, b) => a - b);
+  const medianRatio = rawRatios.length ? rawRatios[Math.floor(rawRatios.length / 2)] : 1;
+
+  let h = '<thead><tr><th>Año</th><th>Asset DD%</th><th>Rank Asset</th><th>Strategy DD%</th><th>Rank Strategy</th><th>vs Mediana</th><th>Veredicto</th></tr></thead><tbody>';
+  for (const r of rows) {
+    const rawRatio = r.assetDD < -0.01 ? r.stratDD / r.assetDD : 0;
+    const normRatio = medianRatio > 0 ? rawRatio / medianRatio : 0;
+    const diff = r.stratRank - r.assetRank;
+    let verdict, verdictCls;
+    if (diff <= -2) { verdict = 'Amplifica'; verdictCls = 'neg'; }
+    else if (diff >= 2) { verdict = 'Amortigua'; verdictCls = 'pos'; }
+    else { verdict = 'Proporcional'; verdictCls = ''; }
+    const yearStyle = r.isOOS ? ' style="color:var(--oos-color);font-weight:800"' : '';
+    h += `<tr>`;
+    h += `<td${yearStyle}>${r.year}</td>`;
+    h += `<td class="${pnlClass(r.assetDD / 100)}">${r.assetDD.toFixed(1)}%</td>`;
+    h += `<td>${r.assetRank}/${n}</td>`;
+    h += `<td class="${pnlClass(r.stratDD / 100)}">${r.stratDD.toFixed(1)}%</td>`;
+    h += `<td>${r.stratRank}/${n}</td>`;
+    const rCls = normRatio > 1.3 ? 'neg' : normRatio < 0.7 ? 'pos' : '';
+    h += `<td class="${rCls}">${normRatio.toFixed(1)}x</td>`;
+    h += `<td class="${verdictCls}" style="font-weight:600">${verdict}</td>`;
+    h += `</tr>`;
+  }
+  h += '</tbody>';
+  document.getElementById('dd-rank-table').innerHTML = h;
+}
+
+function renderDDScatter(rows) {
+  const isRows = rows.filter(r => !r.isOOS);
+  const oosRows = rows.filter(r => r.isOOS);
+
+  // Data: [assetDD, stratDD]
+  const isData = isRows.map(r => [r.assetDD, r.stratDD]);
+  const oosData = oosRows.map(r => [r.assetDD, r.stratDD]);
+
+  // Labels for tooltip
+  const isLabels = isRows.map(r => r.year);
+  const oosLabels = oosRows.map(r => r.year);
+
+  const allDD = rows.map(r => Math.min(r.assetDD, r.stratDD));
+  const minDD = Math.min(...allDD) * 1.1;
+
+  ddCharts.scatter.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'item', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 },
+      formatter: p => {
+        if (p.seriesType !== 'scatter') return '';
+        const labels = p.seriesName === 'IS' ? isLabels : oosLabels;
+        return `<b>${labels[p.dataIndex]}</b><br>Asset DD: ${p.value[0].toFixed(1)}%<br>Strategy DD: ${p.value[1].toFixed(1)}%`;
+      }
+    },
+    legend: { top: 8, textStyle: { fontSize: 11 } },
+    grid: { left: 60, right: 20, top: 45, bottom: 50 },
+    xAxis: { type: 'value', name: 'Asset DD (%)', nameLocation: 'middle', nameGap: 30, nameTextStyle: { fontSize: 11, fontWeight: 'bold' }, max: 0, min: minDD, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    yAxis: { type: 'value', name: 'Strategy DD (%)', nameLocation: 'middle', nameGap: 40, nameTextStyle: { fontSize: 11, fontWeight: 'bold' }, max: 0, min: minDD, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [
+      { name: 'IS', type: 'scatter', data: isData, symbolSize: 12, itemStyle: { color: '#546E7A', opacity: 0.7 },
+        label: { show: true, position: 'right', fontSize: 9, formatter: p => isLabels[p.dataIndex] } },
+      { name: 'OOS', type: 'scatter', data: oosData, symbolSize: 14, itemStyle: { color: '#FB923C', opacity: 0.9 },
+        label: { show: true, position: 'right', fontSize: 9, color: '#FB923C', formatter: p => oosLabels[p.dataIndex] } },
+      // Diagonal (equal DD line)
+      { name: 'Igual', type: 'line', data: [[minDD, minDD], [0, 0]], showSymbol: false,
+        lineStyle: { type: 'dashed', color: '#bdbdbd', width: 1.5 }, tooltip: { show: false }, emphasis: { disabled: true } },
+    ]
+  }, true);
+}
+
+function renderDDRatio(rows) {
+  const years = rows.map(r => String(r.year));
+  const rawRatios = rows.map(r => r.assetDD < -0.01 ? r.stratDD / r.assetDD : 0);
+
+  // Normalize to median ratio
+  const sortedRatios = rawRatios.slice().filter(r => r > 0).sort((a, b) => a - b);
+  const medianRatio = sortedRatios.length ? sortedRatios[Math.floor(sortedRatios.length / 2)] : 1;
+  const normalized = rawRatios.map(r => medianRatio > 0 ? r / medianRatio : 0);
+
+  const colors = rows.map((r, i) => {
+    if (r.isOOS) return '#FB923C';
+    return normalized[i] > 1.3 ? '#EF5350' : normalized[i] < 0.7 ? '#4CAF50' : '#546E7A';
+  });
+
+  ddCharts.ratio.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => {
+        const idx = p[0].dataIndex;
+        return `${p[0].axisValue}<br>Ratio vs mediana: <b>${p[0].value.toFixed(2)}x</b><br>Raw: ${rawRatios[idx].toFixed(3)} (mediana: ${medianRatio.toFixed(3)})${p[0].value > 1.2 ? '<br><span style="color:#EF5350">Sufrió más de lo normal</span>' : p[0].value < 0.8 ? '<br><span style="color:#4CAF50">Sufrió menos de lo normal</span>' : ''}`;
+      }
+    },
+    grid: { left: 50, right: 20, top: 30, bottom: 40 },
+    xAxis: { type: 'category', data: years, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', name: 'vs Mediana', nameTextStyle: { fontSize: 10 }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: normalized.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '60%', label: { show: true, position: 'outside', fontSize: 9, formatter: p => p.value.toFixed(1) + 'x' },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#9E9E9E', type: 'dashed', width: 2 },
+        data: [{ yAxis: 1, label: { formatter: 'Mediana (1x)', fontSize: 9, color: '#666' } }] }
+    }]
+  }, true);
+}
+
+function renderDDTimeline(assetStats) {
+  // Asset DD: per-year reset (HWM resets Jan 1)
+  const dailyBars = assetStats.dailyBars;
+  const assetDDYearly = [];
+  let prevYear = null, yearHWM = -Infinity;
+  for (const b of dailyBars) {
+    const y = b.date.getFullYear();
+    if (y !== prevYear) { yearHWM = b.close; prevYear = y; }
+    if (b.close > yearHWM) yearHWM = b.close;
+    const dd = ((b.close - yearHWM) / yearHWM) * 100;
+    assetDDYearly.push({ date: fmtDate(b.date), value: dd });
+  }
+
+  // Strategy DD: per-year reset from cumulative PnL
+  const stratDDMap = new Map();
+  const tradesByYear = {};
+  for (const t of S.trades) {
+    const y = t.closeTime.getFullYear();
+    if (!tradesByYear[y]) tradesByYear[y] = [];
+    tradesByYear[y].push(t);
+  }
+  for (const [year, yTrades] of Object.entries(tradesByYear)) {
+    let eq = 0, hwm = 0;
+    const balStart = yTrades[0].balance - yTrades[0].pnl;
+    for (const t of yTrades) {
+      eq += t.pnl;
+      if (eq > hwm) hwm = eq;
+      const peakBal = balStart + hwm;
+      const dd = peakBal > 0 ? ((eq - hwm) / peakBal) * 100 : 0;
+      stratDDMap.set(fmtDate(t.closeTime), dd);
+    }
+  }
+
+  // Use asset dates as timeline, forward-fill strategy DD (reset at year boundary)
+  const labels = assetDDYearly.map(d => d.date);
+  const assetValues = assetDDYearly.map(d => d.value);
+
+  let lastStratDD = 0, lastYear = null;
+  const stratValues = [];
+  for (const date of labels) {
+    const y = date.substring(0, 4);
+    if (y !== lastYear) { lastStratDD = 0; lastYear = y; }
+    if (stratDDMap.has(date)) lastStratDD = stratDDMap.get(date);
+    stratValues.push(lastStratDD);
+  }
+
+  // Year separators
+  const yl = []; let py = null;
+  for (let i = 0; i < labels.length; i++) {
+    const y = labels[i].substring(0, 4);
+    if (py && y !== py) yl.push({ xAxis: i, label: { formatter: y, fontSize: 9, color: '#666', position: 'end' }, lineStyle: { color: '#bdbdbd', type: 'dashed', width: 1 } });
+    py = y;
+  }
+
+  const oosArea = buildOOSMarkArea(labels);
+
+  ddCharts.timeline.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: params => {
+        let h = `<b>${params[0].axisValue}</b>`;
+        for (const p of params) { if (p.value != null) h += `<br>${p.marker} ${p.seriesName}: ${Number(p.value).toFixed(2)}%`; }
+        return h;
+      }
+    },
+    legend: { data: ['Asset DD', 'Strategy DD'], top: 8, textStyle: { fontSize: 11 } },
+    grid: { left: 60, right: 20, top: 40, bottom: 50 },
+    dataZoom: [{ type: 'inside', start: 0, end: 100 }],
+    xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { rotate: 45, fontSize: 9, interval: 'auto' } },
+    yAxis: { type: 'value', max: 0, axisLabel: { formatter: v => v.toFixed(0) + '%' }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } }, name: 'Drawdown (%)', nameTextStyle: { fontSize: 10, color: '#999' } },
+    series: [
+      { name: 'Asset DD', type: 'line', data: assetValues, showSymbol: false, lineStyle: { width: 1.5, color: '#546E7A' }, areaStyle: { color: '#546E7A', opacity: 0.1 },
+        markLine: { silent: true, symbol: 'none', data: yl }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined },
+      { name: 'Strategy DD', type: 'line', data: stratValues, showSymbol: false, lineStyle: { width: 2, color: '#FB923C' }, areaStyle: { color: '#FB923C', opacity: 0.1 } },
+    ]
+  }, true);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// KPIs ANUALES
+// ════════════════════════════════════════════════════════════════════════════
+
+// Box plot utilities
+function bpQuartiles(values) {
+  if (!values.length) return null;
+  const s = values.slice().sort((a, b) => a - b);
+  const n = s.length;
+  const pct = p => { const i = p * (n - 1); const lo = Math.floor(i); return lo === i ? s[lo] : s[lo] + (s[lo+1] - s[lo]) * (i - lo); };
+  const q1 = pct(0.25), q3 = pct(0.75);
+  const iqr = q3 - q1;
+  const safeIQR = iqr < 0.001 ? Math.max(Math.abs(pct(0.5)) * 0.05, 0.001) : iqr;
+  return { q1, q3, iqr: safeIQR, lo: q1 - 1.5 * safeIQR, hi: q3 + 1.5 * safeIQR, min: s[0], max: s[n-1], med: pct(0.5) };
+}
+function bpClassify(v, q, higher) {
+  if (v >= q.q1 && v <= q.q3) return 'normal';
+  if (higher) return v > q.q3 ? 'above' : 'below';
+  return v < q.q1 ? 'above' : 'below';
+}
+function bpN01(v, lo, hi) { return hi === lo ? 0.5 : Math.max(0, Math.min(1, (v - lo) / (hi - lo))); }
+
+function buildBoxPlotRow(label, fmt, isValues, oosYearVals, higher) {
+  const q = bpQuartiles(isValues);
+  if (!q) return '';
+  const allVals = isValues.concat(oosYearVals.map(o => o.val));
+  const range = Math.max(q.hi, ...allVals) - Math.min(q.lo, ...allVals);
+  const pad = Math.max(range * 0.15, 0.001);
+  const lo = Math.min(q.lo, ...allVals) - pad;
+  const hi = Math.max(q.hi, ...allVals) + pad;
+  const p = v => (bpN01(v, lo, hi) * 100).toFixed(1);
+
+  let chart = '<div class="bp-chart">';
+  chart += '<div class="bp-track"></div>';
+  // Whiskers
+  chart += `<div class="bp-whisker" style="left:${p(q.lo)}%"></div>`;
+  chart += `<div class="bp-whisker" style="left:${p(q.hi)}%"></div>`;
+  // Whisker connecting line
+  const wL = bpN01(q.lo, lo, hi) * 100, wR = bpN01(q.hi, lo, hi) * 100;
+  chart += `<div class="bp-wline" style="left:${wL.toFixed(1)}%;width:${(wR - wL).toFixed(1)}%"></div>`;
+  // IQR box
+  const boxL = bpN01(q.q1, lo, hi) * 100, boxR = bpN01(q.q3, lo, hi) * 100;
+  chart += `<div class="bp-box" style="left:${boxL.toFixed(1)}%;width:${(boxR - boxL).toFixed(1)}%"></div>`;
+  // Median
+  chart += `<div class="bp-median" style="left:${p(q.med)}%"></div>`;
+  // OOS dots
+  for (const o of oosYearVals) {
+    const cls = bpClassify(o.val, q, higher);
+    chart += `<div class="bp-dot ${cls}" style="left:${p(o.val)}%" title="${o.year}: ${fmt(o.val)} (${cls})"></div>`;
+  }
+  chart += '</div>';
+
+  // Values text
+  let vals = '';
+  for (const o of oosYearVals) {
+    const cls = bpClassify(o.val, q, higher);
+    vals += `<div class="bp-val-oos bp-val-${cls}">${o.year}: ${fmt(o.val)}</div>`;
+  }
+
+  return `<div class="bp-row"><div class="bp-label">${label}</div>${chart}<div class="bp-vals">${vals}</div></div>`;
+}
+
+function renderKPIYear() {
+  if (!S.trades.length) return;
+
+  // Group trades by year
+  const byYear = {};
+  for (const t of S.trades) {
+    const y = t.closeTime.getFullYear();
+    if (!byYear[y]) byYear[y] = [];
+    byYear[y].push(t);
+  }
+  const years = Object.keys(byYear).map(Number).sort();
+
+  // Compute KPIs per year
+  const kpis = {};
+  for (const year of years) {
+    const yTrades = byYear[year];
+    const n = yTrades.length;
+    let wins = 0, losses = 0, winCount = 0;
+    for (const t of yTrades) { if (t.pnl > 0) { wins += t.pnl; winCount++; } else losses += Math.abs(t.pnl); }
+    const pf = losses > 0.01 ? Math.min(99.9, wins / losses) : (wins > 0 ? 99.9 : 0);
+    const totalPnl = wins - losses;
+    const winPct = n > 0 ? (winCount / n) * 100 : 0;
+    const avgTrade = n > 0 ? totalPnl / n : 0;
+
+    // Per-year DD (HWM reset), DD% sobre peak total del balance
+    let eq = 0, hwm = 0, maxDD = 0, hwmAtMaxDD = 0;
+    const balStart = yTrades[0].balance - yTrades[0].pnl;
+    for (const t of yTrades) { eq += t.pnl; if (eq > hwm) hwm = eq; const dd = eq - hwm; if (dd < maxDD) { maxDD = dd; hwmAtMaxDD = hwm; } }
+    const peakBal = balStart + hwmAtMaxDD;
+    const retPct = balStart > 0 ? (totalPnl / balStart) * 100 : 0;
+    const ddPct = peakBal > 0 ? (maxDD / peakBal) * 100 : 0;
+    const retdd = ddPct < -0.01 ? Math.abs(retPct / ddPct) : (retPct > 0 ? 99.9 : 0);
+
+    // Max consecutive wins/losses
+    let consecW = 0, consecL = 0, maxConsecW = 0, maxConsecL = 0;
+    for (const t of yTrades) {
+      if (t.pnl > 0) { consecW++; consecL = 0; if (consecW > maxConsecW) maxConsecW = consecW; }
+      else { consecL++; consecW = 0; if (consecL > maxConsecL) maxConsecL = consecL; }
+    }
+
+    kpis[year] = { n, pf, retPct, ddPct, retdd, winPct, avgTrade, maxConsecW, maxConsecL };
+  }
+
+  const isYears = years.filter(y => !isYearOOS(y));
+  const oosYears = years.filter(y => isYearOOS(y));
+
+  // Define KPI rows
+  const kpiDefs = [
+    { label: 'Trades', key: 'n', fmt: v => String(v), higher: true },
+    { label: 'Profit Factor', key: 'pf', fmt: v => v.toFixed(2), higher: true, greenAbove: 1.5, redBelow: 1.0 },
+    { label: 'Return %', key: 'retPct', fmt: v => v.toFixed(1) + '%', higher: true, greenAbove: 0, redBelow: 0 },
+    { label: 'Max DD %', key: 'ddPct', fmt: v => v.toFixed(1) + '%', higher: false },
+    { label: 'Ret / DD', key: 'retdd', fmt: v => v.toFixed(2), higher: true, greenAbove: 2.0, redBelow: 1.0 },
+    { label: 'Win %', key: 'winPct', fmt: v => v.toFixed(1) + '%', higher: true, greenAbove: 55, redBelow: 40 },
+    { label: 'Avg Trade $', key: 'avgTrade', fmt: v => v.toFixed(1), higher: true, greenAbove: 0, redBelow: 0 },
+    { label: 'Max Consec Wins', key: 'maxConsecW', fmt: v => String(v), higher: true },
+    { label: 'Max Consec Losses', key: 'maxConsecL', fmt: v => String(v), higher: false, redAbove: 6 },
+  ];
+
+  // Build transposed table: KPIs as rows, years as columns
+  const wrap = document.getElementById('kpi-year-wrap');
+  let h = '<table class="heatmap"><thead><tr><th>KPI</th>';
+  for (const year of years) {
+    const isOOS = isYearOOS(year);
+    h += `<th${isOOS ? ' style="background:var(--oos-color)"' : ''}>${year}</th>`;
+  }
+  h += '<th>Total</th></tr></thead><tbody>';
+
+  // Compute total KPIs
+  const allTrades = S.trades;
+  const totalN = allTrades.length;
+  let tWins = 0, tLosses = 0, tWinCount = 0;
+  for (const t of allTrades) { if (t.pnl > 0) { tWins += t.pnl; tWinCount++; } else tLosses += Math.abs(t.pnl); }
+  const totalPF = tLosses > 0.01 ? Math.min(99.9, tWins / tLosses) : 99.9;
+  const totalPnl = tWins - tLosses;
+  const totalWinPct = totalN > 0 ? (tWinCount / totalN) * 100 : 0;
+  const totalAvgTrade = totalN > 0 ? totalPnl / totalN : 0;
+  let tEq = 0, tHwm = 0, tMaxDD = 0;
+  const tBalStart = allTrades[0].balance - allTrades[0].pnl;
+  for (const t of allTrades) { tEq += t.pnl; if (tEq > tHwm) tHwm = tEq; const dd = tEq - tHwm; if (dd < tMaxDD) tMaxDD = dd; }
+  const totalRetPct = tBalStart > 0 ? (totalPnl / tBalStart) * 100 : 0;
+  const totalDDPct = tBalStart > 0 ? (tMaxDD / tBalStart) * 100 : 0;
+  const totalRetDD = totalDDPct < -0.01 ? Math.abs(totalRetPct / totalDDPct) : 99.9;
+  let tConsecW = 0, tConsecL = 0, tMaxConsecW = 0, tMaxConsecL = 0;
+  for (const t of allTrades) {
+    if (t.pnl > 0) { tConsecW++; tConsecL = 0; if (tConsecW > tMaxConsecW) tMaxConsecW = tConsecW; }
+    else { tConsecL++; tConsecW = 0; if (tConsecL > tMaxConsecL) tMaxConsecL = tConsecL; }
+  }
+  const totalKPIs = { n: totalN, pf: totalPF, retPct: totalRetPct, ddPct: totalDDPct, retdd: totalRetDD, winPct: totalWinPct, avgTrade: totalAvgTrade, maxConsecW: tMaxConsecW, maxConsecL: tMaxConsecL };
+
+  for (const def of kpiDefs) {
+    h += `<tr><td style="font-weight:600;white-space:nowrap">${def.label}</td>`;
+    for (const year of years) {
+      const val = kpis[year][def.key];
+      const isOOS = isYearOOS(year);
+      let cls = isOOS ? ' oos-cell' : '';
+      if (def.greenAbove !== undefined && val > def.greenAbove) cls += ' pos';
+      else if (def.redBelow !== undefined && val < def.redBelow) cls += ' neg';
+      if (def.redAbove !== undefined && val > def.redAbove) cls += ' neg';
+      h += `<td class="${cls.trim()}">${def.fmt(val)}</td>`;
+    }
+    // Total column
+    const totalVal = totalKPIs[def.key];
+    h += `<td class="total" style="font-weight:700">${def.fmt(totalVal)}</td>`;
+    h += '</tr>';
+  }
+  h += '</tbody></table>';
+  wrap.innerHTML = h;
+
+  // Render standalone box plots below
+  const bpContainer = document.getElementById('kpi-bp-container');
+  if (isYears.length < 3 || oosYears.length === 0) {
+    bpContainer.innerHTML = '<div style="text-align:center;color:var(--text2);padding:20px;font-size:12px">Se necesitan al menos 3 años IS y 1 año OOS</div>';
+    return;
+  }
+  let bpH = '';
+  for (const def of kpiDefs) {
+    const isVals = isYears.map(y => kpis[y][def.key]);
+    const oosYearVals = oosYears.map(y => ({ year: y, val: kpis[y][def.key] }));
+    bpH += buildBoxPlotRow(def.label, def.fmt, isVals, oosYearVals, def.higher);
+  }
+  bpContainer.innerHTML = bpH;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// MONKEY TEST
+// ════════════════════════════════════════════════════════════════════════════
+const monkeyDynCharts = []; // dynamic per-year charts (equity + histograms)
+const N_MONKEYS = 200;
+
+function initMonkeyCharts() {
+  // No static charts — all dynamic per year
+}
+
+function detectExitBars(trades) {
+  // Mode of BarsInTrade column (most frequent value)
+  const counts = {};
+  for (const t of trades) {
+    if (t.barsInTrade > 0) counts[t.barsInTrade] = (counts[t.barsInTrade] || 0) + 1;
+  }
+  let mode = 20, maxCount = 0;
+  for (const [k, v] of Object.entries(counts)) {
+    if (v > maxCount) { maxCount = v; mode = Number(k); }
+  }
+  return mode;
+}
+
+// Pre-compute forward-looking returns, MFE, MAE for all bars
+function precomputeMonkeyArrays(bars, nExit, isLong, lotSize) {
+  const n = bars.length;
+  const rets = new Float64Array(n);
+  const mfes = new Float64Array(n);
+  const maes = new Float64Array(n);
+  const sz = lotSize || 1;
+
+  for (let i = 0; i < n - nExit; i++) {
+    const entryPrice = bars[i].open;
+    const exitPrice = bars[i + nExit].close;
+    let maxH = -Infinity, minL = Infinity;
+    for (let j = i; j <= i + nExit && j < n; j++) {
+      if (bars[j].high > maxH) maxH = bars[j].high;
+      if (bars[j].low < minL) minL = bars[j].low;
+    }
+    if (isLong) {
+      rets[i] = (exitPrice - entryPrice) * sz;
+      mfes[i] = (maxH - entryPrice) * sz;
+      maes[i] = (entryPrice - minL) * sz;
+    } else {
+      rets[i] = (entryPrice - exitPrice) * sz;
+      mfes[i] = (entryPrice - minL) * sz;
+      maes[i] = (maxH - entryPrice) * sz;
+    }
+  }
+  return { rets, mfes, maes, validLen: n - nExit };
+}
+
+// Generate one IID monkey: random entries with min gap
+function generateMonkeyEntries(nTrades, validLen, nExit) {
+  const actual = Math.min(nTrades, Math.floor(validLen / nExit));
+  if (actual <= 0) return [];
+  const entries = [];
+  const usable = validLen - (actual - 1) * nExit;
+  const raws = Array.from({length: actual}, () => Math.random()).sort();
+  for (let i = 0; i < actual; i++) {
+    entries.push(Math.min(validLen - 1, Math.floor(raws[i] * usable) + i * nExit));
+  }
+  return entries;
+}
+
+// Compute KPIs from a set of entries using pre-computed arrays
+function monkeyKPIs(entries, pre, trackEquity, startBal) {
+  if (!entries.length) return { pf: 0, maxDDpct: 0, retdd: 0, equity: [] };
+  let wins = 0, losses = 0;
+  let eq = 0, hwm = 0, maxDD = 0;
+  startBal = startBal || 10000;
+  const eqCurve = trackEquity ? [] : null;
+  for (const idx of entries) {
+    const r = pre.rets[idx];
+    if (r > 0) wins += r; else losses += Math.abs(r);
+    eq += r;
+    if (trackEquity) eqCurve.push(eq);
+    if (eq > hwm) hwm = eq;
+    const dd = eq - hwm;
+    if (dd < maxDD) maxDD = dd;
+  }
+  const pf = losses > 0.01 ? Math.min(20, wins / losses) : (wins > 0 ? 20 : 0);
+  const maxDDpct = startBal > 0 ? (maxDD / startBal) * 100 : 0;
+  const retPct = (eq / startBal) * 100;
+  const retdd = maxDDpct < -0.01 ? Math.abs(retPct / maxDDpct) : (retPct > 0 ? 20 : 0);
+  return { pf, maxDDpct, retdd, equity: eqCurve };
+}
+
+function runMonkeyTest() {
+  if (!S.bars.length || !S.trades.length) return null;
+
+  // Detect n_exit_bars and direction
+  const nExit = detectExitBars(S.trades);
+  const isLong = S.trades[0].type === 'Buy';
+
+  // Pre-compute per bar (raw prices first, then scale)
+  const pre = precomputeMonkeyArrays(S.bars, nExit, isLong, 1);
+
+  // Compute scale factor: match monkey avg |return| to strategy avg |pnl|
+  const stratAvgAbsRet = S.trades.reduce((a, t) => a + Math.abs(t.pnl), 0) / S.trades.length;
+  // Sample monkey avg |return| from 1000 random entries
+  let monkeyAbsSum = 0, monkeySamples = 0;
+  for (let i = 0; i < pre.validLen; i += Math.max(1, Math.floor(pre.validLen / 1000))) {
+    if (pre.rets[i] !== 0) { monkeyAbsSum += Math.abs(pre.rets[i]); monkeySamples++; }
+  }
+  const monkeyAvgAbsRet = monkeySamples > 0 ? monkeyAbsSum / monkeySamples : 1;
+  const scaleFactor = stratAvgAbsRet / monkeyAvgAbsRet;
+  // Apply scale to pre-computed arrays
+  for (let i = 0; i < pre.validLen; i++) {
+    pre.rets[i] *= scaleFactor;
+    pre.mfes[i] *= scaleFactor;
+    pre.maes[i] *= scaleFactor;
+  }
+
+  // Index bars by year
+  const barYearIdx = {}; // { year: { startIdx, endIdx } }
+  for (let i = 0; i < S.bars.length; i++) {
+    const y = S.bars[i].date.getFullYear();
+    if (!barYearIdx[y]) barYearIdx[y] = { start: i, end: i };
+    else barYearIdx[y].end = i;
+  }
+
+  // Strategy KPIs per year
+  const stratByYear = {};
+  for (const t of S.trades) {
+    const y = t.closeTime.getFullYear();
+    if (!stratByYear[y]) stratByYear[y] = [];
+    stratByYear[y].push(t);
+  }
+
+  const results = {}; // { year: { strat: {pf,dd,retdd}, monkeys: [{pf,dd,retdd},...] } }
+
+  for (const [yearStr, yIdx] of Object.entries(barYearIdx)) {
+    const year = Number(yearStr);
+    const yTrades = stratByYear[year];
+    if (!yTrades || yTrades.length < 3) continue;
+
+    // Strategy KPIs for this year
+    const nT = yTrades.length;
+    let sWins = 0, sLosses = 0, sEq = 0, sHwm = 0, sMaxDD = 0;
+    const sBal = yTrades[0].balance - yTrades[0].pnl;
+    for (const t of yTrades) {
+      if (t.pnl > 0) sWins += t.pnl; else sLosses += Math.abs(t.pnl);
+      sEq += t.pnl; if (sEq > sHwm) sHwm = sEq;
+      const dd = sEq - sHwm; if (dd < sMaxDD) sMaxDD = dd;
+    }
+    const sPF = sLosses > 0.01 ? Math.min(20, sWins / sLosses) : (sWins > 0 ? 20 : 0);
+    const sDDpct = sBal > 0 ? (sMaxDD / sBal) * 100 : 0;
+    const sRetPct = sBal > 0 ? (sEq / sBal) * 100 : 0;
+    const sRetDD = sDDpct < -0.01 ? Math.abs(sRetPct / sDDpct) : (sRetPct > 0 ? 20 : 0);
+
+    // Valid range for monkeys this year
+    const yStart = yIdx.start;
+    const yValidLen = Math.min(yIdx.end - yStart, pre.validLen - yStart);
+    const yPre = {
+      rets: pre.rets.subarray(yStart, yStart + yValidLen),
+      mfes: pre.mfes.subarray(yStart, yStart + yValidLen),
+      maes: pre.maes.subarray(yStart, yStart + yValidLen),
+    };
+
+    // Generate monkeys (with equity curves for chart, same balance base as strategy)
+    const monkeys = [];
+    const yearStartBal = yTrades[0].balance - yTrades[0].pnl;
+    for (let m = 0; m < N_MONKEYS; m++) {
+      const entries = generateMonkeyEntries(nT, yValidLen, nExit);
+      monkeys.push(monkeyKPIs(entries, yPre, true, yearStartBal));
+    }
+
+    // Strategy equity curve for this year
+    const stratYearEq = [];
+    let sEqY = 0;
+    for (const t of yTrades) { sEqY += t.pnl; stratYearEq.push(sEqY); }
+
+    results[year] = {
+      strat: { pf: sPF, maxDDpct: sDDpct, retdd: sRetDD, equity: stratYearEq },
+      monkeys, nTrades: nT, isOOS: isYearOOS(year),
+    };
+  }
+
+  return { results, nExit, isLong };
+}
+
+function renderMonkeyTest() {
+  if (!S.bars.length || !S.trades.length) return;
+  // Dispose old dynamic charts
+  monkeyDynCharts.forEach(c => c && c.dispose());
+  monkeyDynCharts.length = 0;
+
+  const data = runMonkeyTest();
+  if (!data) return;
+  const { results, nExit, isLong } = data;
+  const years = Object.keys(results).map(Number).sort();
+
+  // KPI cards
+  const el = document.getElementById('monkey-kpis');
+  el.innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Exit Bars</div><div class="kpi-value">${nExit}</div><div class="kpi-sub">moda BarsInTrade</div></div>
+    <div class="kpi-card"><div class="kpi-label">Dirección</div><div class="kpi-value">${isLong ? 'LONG' : 'SHORT'}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Monos/Año</div><div class="kpi-value">${N_MONKEYS}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Años</div><div class="kpi-value">${years.length}</div></div>
+  `;
+
+  // Per-year equity cards
+  renderMonkeyYearCards(years, results);
+
+  // Box plots per year
+  renderMonkeyBoxPlots(years, results);
+
+  // Score table
+  renderMonkeyScore(years, results);
+}
+
+function renderMonkeyYearCards(years, results) {
+  const container = document.getElementById('monkey-year-cards');
+  container.innerHTML = '';
+
+  for (const y of years) {
+    const r = results[y];
+    const stratEq = r.strat.equity;
+    const nT = r.nTrades;
+
+    // Compute percentiles
+    const pfP = Math.round(r.monkeys.map(m => m.pf).sort((a,b) => a-b).filter(v => r.strat.pf > v).length / N_MONKEYS * 100);
+    const ddP = Math.round(r.monkeys.map(m => m.maxDDpct).sort((a,b) => a-b).filter(v => r.strat.maxDDpct > v).length / N_MONKEYS * 100);
+    const rdP = Math.round(r.monkeys.map(m => m.retdd).sort((a,b) => a-b).filter(v => r.strat.retdd > v).length / N_MONKEYS * 100);
+    const pCol = p => p >= 70 ? '#4CAF50' : p <= 30 ? '#F44336' : '#FB923C';
+
+    // Card
+    const card = document.createElement('div');
+    card.style.cssText = `border:${r.isOOS ? '2px solid var(--oos-color)' : '1px solid #ddd'};border-radius:8px;background:${r.isOOS ? 'rgba(251,146,60,0.04)' : 'white'};overflow:hidden`;
+
+    const header = document.createElement('div');
+    header.style.cssText = `padding:6px 12px;background:${r.isOOS ? 'var(--oos-color)' : 'var(--head)'};color:white;font-size:12px;font-weight:700;display:flex;justify-content:space-between`;
+    header.innerHTML = `<span>${y} ${r.isOOS ? '(OOS)' : '(IS)'}</span><span>${nT} trades</span>`;
+    card.appendChild(header);
+
+    const chartDiv = document.createElement('div');
+    chartDiv.style.cssText = 'width:100%;height:180px';
+    card.appendChild(chartDiv);
+
+    const footer = document.createElement('div');
+    footer.style.cssText = 'padding:6px 12px;font-size:10px;display:flex;gap:12px;justify-content:center;border-top:1px solid #eee';
+    footer.innerHTML = `
+      <span>PF <b style="color:${pCol(pfP)}">${r.strat.pf.toFixed(2)}</b> <span style="color:${pCol(pfP)};font-weight:700">p${pfP}</span></span>
+      <span>DD <b style="color:${pCol(100-ddP)}">${r.strat.maxDDpct.toFixed(1)}%</b> <span style="color:${pCol(100-ddP)};font-weight:700">p${ddP}</span></span>
+      <span>R/DD <b style="color:${pCol(rdP)}">${r.strat.retdd.toFixed(2)}</b> <span style="color:${pCol(rdP)};font-weight:700">p${rdP}</span></span>
+    `;
+    card.appendChild(footer);
+    container.appendChild(card);
+
+    // ECharts: 50 monkey lines + median + strategy
+    const labels = Array.from({length: nT}, (_, i) => i + 1);
+    const series = r.monkeys.slice(0, 50).map((m, i) => ({
+      type: 'line', data: m.equity, showSymbol: false,
+      lineStyle: { width: 1, color: 'rgba(120,120,120,0.35)' },
+      silent: true, z: 1, name: i === 0 ? 'Monos' : undefined,
+    }));
+    // Median monkey equity curve
+    const maxLen = Math.max(...r.monkeys.map(m => m.equity.length));
+    const medianEq = [];
+    for (let t = 0; t < maxLen; t++) {
+      const vals = r.monkeys.map(m => m.equity[t]).filter(v => v !== undefined).sort((a, b) => a - b);
+      medianEq.push(vals.length ? vals[Math.floor(vals.length / 2)] : null);
+    }
+    series.push({
+      name: 'Mediana monos', type: 'line', data: medianEq, showSymbol: false,
+      lineStyle: { width: 2, color: '#4CAF50', type: 'dashed' }, itemStyle: { color: '#4CAF50' }, z: 5,
+    });
+    series.push({
+      name: 'Estrategia', type: 'line', data: stratEq, showSymbol: false,
+      lineStyle: { width: 2.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' }, z: 10,
+    });
+
+    const ch = echarts.init(chartDiv);
+    monkeyDynCharts.push(ch);
+    ch.setOption({
+      backgroundColor: 'transparent',
+      tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 10 }, axisPointer: { type: 'line' },
+        formatter: params => { const s = params.find(p => p.seriesName === 'Estrategia'); return s ? `Trade #${s.dataIndex+1}<br>$${Number(s.value).toFixed(0)}` : ''; }
+      },
+      grid: { left: 40, right: 8, top: 8, bottom: 24 },
+      xAxis: { type: 'category', data: labels, show: true, axisLabel: { fontSize: 8, interval: 'auto' }, axisLine: { lineStyle: { color: '#ddd' } } },
+      yAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#eee' } }, axisLabel: { fontSize: 8, formatter: v => Math.abs(v) >= 1e3 ? (v/1e3).toFixed(0)+'K' : v.toFixed(0) }, axisLine: { show: false } },
+      series,
+    }, true);
+  }
+}
+
+
+function renderMonkeyBoxPlots(years, results) {
+  const container = document.getElementById('monkey-bp-container');
+  const kpiDefs = [
+    { key: 'pf', label: 'Profit Factor', fmt: v => v.toFixed(2), higher: true },
+    { key: 'maxDDpct', label: 'Max DD %', fmt: v => v.toFixed(1) + '%', higher: false },
+    { key: 'retdd', label: 'Ret / DD', fmt: v => v.toFixed(2), higher: true },
+  ];
+
+  let h = '';
+  for (const def of kpiDefs) {
+    h += `<div style="font-size:11px;font-weight:700;color:var(--text);padding:10px 0 4px">${def.label}</div>`;
+    h += '<div style="display:flex;gap:8px;justify-content:space-between">';
+    for (const y of years) {
+      const monkeyVals = results[y].monkeys.map(m => m[def.key]);
+      const stratVal = results[y].strat[def.key];
+      const isOOS = results[y].isOOS;
+      // Percentile
+      const sorted = monkeyVals.slice().sort((a, b) => a - b);
+      const pctile = Math.round(sorted.filter(v => stratVal > v).length / sorted.length * 100);
+      const q = bpQuartiles(monkeyVals);
+      if (!q) continue;
+      const allVals = monkeyVals.concat([stratVal]);
+      const range = Math.max(q.hi, ...allVals) - Math.min(q.lo, ...allVals);
+      const pad = Math.max(range * 0.15, 0.001);
+      const lo = Math.min(q.lo, ...allVals) - pad;
+      const hi = Math.max(q.hi, ...allVals) + pad;
+      const p = v => (bpN01(v, lo, hi) * 100).toFixed(1);
+      const cls = bpClassify(stratVal, q, def.higher);
+      // For higher=true: high pctile = good (green). For higher=false (DD): high pctile = bad (red)
+      const goodP = def.higher ? pctile : 100 - pctile;
+      const dotColor = goodP >= 70 ? '#4CAF50' : goodP <= 30 ? '#F44336' : '#FB923C';
+
+      h += `<div style="text-align:center;flex:1;min-width:60px">`;
+      h += `<div style="font-size:10px;font-weight:600;${isOOS ? 'color:var(--oos-color)' : 'color:var(--text2)'}">${y}</div>`;
+      h += `<div style="position:relative;width:100%;height:28px;margin:2px auto;max-width:120px">`;
+      h += `<div style="position:absolute;top:13px;left:0;right:0;height:2px;background:#e0e0e0"></div>`;
+      h += `<div style="position:absolute;top:6px;left:${p(q.lo)}%;height:16px;border-left:1.5px solid #999"></div>`;
+      h += `<div style="position:absolute;top:6px;left:${p(q.hi)}%;height:16px;border-left:1.5px solid #999"></div>`;
+      const wL = bpN01(q.lo, lo, hi)*100, wR = bpN01(q.hi, lo, hi)*100;
+      h += `<div style="position:absolute;top:13px;left:${wL.toFixed(1)}%;width:${(wR-wL).toFixed(1)}%;height:2px;background:#999"></div>`;
+      const bL = bpN01(q.q1, lo, hi)*100, bR = bpN01(q.q3, lo, hi)*100;
+      h += `<div style="position:absolute;top:5px;left:${bL.toFixed(1)}%;width:${(bR-bL).toFixed(1)}%;height:18px;background:rgba(84,110,122,0.15);border:1px solid #546E7A;border-radius:2px"></div>`;
+      h += `<div style="position:absolute;top:4px;left:${p(q.med)}%;height:20px;border-left:2px solid #546E7A"></div>`;
+      h += `<div style="position:absolute;top:6px;left:${p(stratVal)}%;width:14px;height:14px;border-radius:50%;background:${dotColor};border:2px solid white;transform:translateX(-7px);z-index:2;box-shadow:0 1px 3px rgba(0,0,0,0.3)" title="p${pctile}"></div>`;
+      h += `</div>`;
+      h += `<div style="font-size:9px;color:${dotColor};font-weight:700">p${pctile}</div>`;
+      h += `</div>`;
+    }
+    h += '</div>';
+  }
+  container.innerHTML = h;
+}
+
+function renderMonkeyScore(years, results) {
+  const kpiDefs = [
+    { key: 'pf', label: 'Profit Factor', higher: true },
+    { key: 'maxDDpct', label: 'Max DD %', higher: false },
+    { key: 'retdd', label: 'Ret / DD', higher: true },
+  ];
+  const isYears = years.filter(y => !isYearOOS(y));
+  const oosYears = years.filter(y => isYearOOS(y));
+
+  let h = '<thead><tr><th>KPI</th><th>IS > p50</th><th>IS > p70</th><th>OOS > p50</th><th>OOS > p70</th></tr></thead><tbody>';
+  for (const def of kpiDefs) {
+    const pctiles = y => {
+      const vals = results[y].monkeys.map(m => m[def.key]).sort((a, b) => a - b);
+      const sv = results[y].strat[def.key];
+      return Math.round(vals.filter(v => sv > v).length / vals.length * 100);
+    };
+    // For higher=false (DD), invert: beating monkeys means LOWER percentile
+    const isP = isYears.map(pctiles).map(p => def.higher ? p : 100 - p);
+    const oosP = oosYears.map(pctiles).map(p => def.higher ? p : 100 - p);
+    const isGt50 = isP.filter(p => p > 50).length;
+    const isGt70 = isP.filter(p => p > 70).length;
+    const oosGt50 = oosP.filter(p => p > 50).length;
+    const oosGt70 = oosP.filter(p => p > 70).length;
+
+    h += `<tr><td>${def.label}</td>`;
+    h += `<td class="${isGt50 >= isYears.length * 0.6 ? 'pos' : isGt50 < isYears.length * 0.4 ? 'neg' : ''}">${isGt50}/${isYears.length}</td>`;
+    h += `<td class="${isGt70 >= isYears.length * 0.5 ? 'pos' : isGt70 < isYears.length * 0.3 ? 'neg' : ''}">${isGt70}/${isYears.length}</td>`;
+    h += `<td class="${oosGt50 >= oosYears.length * 0.6 ? 'pos' : oosGt50 < oosYears.length * 0.4 ? 'neg' : ''}">${oosGt50}/${oosYears.length}</td>`;
+    h += `<td class="${oosGt70 >= oosYears.length * 0.5 ? 'pos' : oosGt70 < oosYears.length * 0.3 ? 'neg' : ''}">${oosGt70}/${oosYears.length}</td>`;
+    h += '</tr>';
+  }
+  h += '</tbody>';
+  document.getElementById('monkey-score-table').innerHTML = h;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// VISUALIZACIÓN
+// ════════════════════════════════════════════════════════════════════════════
+let vizChart = null, vizCandleSeries = null;
+
+function renderViz() {
+  if (!S.bars.length || !S.trades.length) return;
+  const container = document.getElementById('viz-chart');
+
+  // Dispose old chart
+  if (vizChart) { vizChart.remove(); vizChart = null; }
+
+  // Create Lightweight Chart
+  vizChart = LightweightCharts.createChart(container, {
+    width: container.clientWidth, height: container.clientHeight,
+    layout: { background: { type: 'solid', color: '#1a1a2e' }, textColor: '#9E9E9E', fontSize: 10 },
+    grid: { vertLines: { color: '#242442' }, horzLines: { color: '#242442' } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    timeScale: { borderColor: '#333', timeVisible: true, secondsVisible: false },
+    rightPriceScale: { borderColor: '#333' },
+  });
+
+  // Candlestick series
+  vizCandleSeries = vizChart.addCandlestickSeries({
+    upColor: '#26a69a', downColor: '#ef5350',
+    borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+    wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+  });
+
+  // Convert bars to Lightweight Charts format (Unix timestamp in seconds)
+  const candleData = S.bars.map(b => ({
+    time: Math.floor(b.date.getTime() / 1000),
+    open: b.open, high: b.high, low: b.low, close: b.close,
+  }));
+  vizCandleSeries.setData(candleData);
+
+  // Bar map + array ordenado para búsqueda binaria (cubre M30, H1, D1, etc.)
+  const barTimeMap = new Map();
+  const barByTs = new Map();
+  const sortedBarTimes = [];
+  for (const b of S.bars) {
+    const ts = Math.floor(b.date.getTime() / 1000);
+    barTimeMap.set(ts, ts);
+    barByTs.set(ts, b);
+    sortedBarTimes.push(ts);
+  }
+  sortedBarTimes.sort((a, b) => a - b);
+
+  // Busca el primer bar a partir de orderTime donde el precio toca openPx (fill de la stop)
+  function findFillTime(orderTime, openPx, isLong, latestTime) {
+    let lo = 0, hi = sortedBarTimes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sortedBarTimes[mid] < orderTime) lo = mid + 1; else hi = mid;
+    }
+    for (let i = lo; i < sortedBarTimes.length; i++) {
+      const ts = sortedBarTimes[i];
+      if (ts > latestTime) break;
+      const b = barByTs.get(ts);
+      if (!b) continue;
+      if (isLong) { if (b.high >= openPx) return ts; }
+      else        { if (b.low  <= openPx) return ts; }
+    }
+    return null;
+  }
+
+  // Render por trade: stop level horizontal + trade line + markers anclados al precio
+  const validTrades = [];
+  for (const t of S.trades) {
+    const orderTime = findNearestBarTime(barTimeMap, t.openTime, sortedBarTimes);
+    const exitTime  = findNearestBarTime(barTimeMap, t.closeTime, sortedBarTimes);
+    if (!orderTime || !exitTime || orderTime >= exitTime) continue;
+    const isWin = t.pnl > 0;
+    const isLong = t.type === 'Buy';
+    const exitColor = isWin ? '#26a69a' : '#ef5350';
+
+    let fillTime = findFillTime(orderTime, t.openPrice, isLong, exitTime);
+    if (fillTime == null) fillTime = orderTime;
+
+    // 1) Línea horizontal del nivel de stop: orderTime → fillTime
+    let stopLine = null;
+    if (fillTime > orderTime) {
+      stopLine = vizChart.addLineSeries({
+        color: '#FFB74D', lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dotted,
+        lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+        pointMarkersVisible: false,
+      });
+      stopLine.setData([
+        { time: orderTime, value: t.openPrice },
+        { time: fillTime,  value: t.openPrice },
+      ]);
+      stopLine.setMarkers([
+        { time: orderTime, position: 'inBar', color: '#26a69a',
+          shape: isLong ? 'arrowUp' : 'arrowDown', size: 1.2, text: '' },
+      ]);
+    }
+
+    // 2) Línea del trade: fillTime (openPx) → exitTime (closePx)
+    const tradeLine = vizChart.addLineSeries({
+      color: exitColor, lineWidth: 1,
+      lineStyle: LightweightCharts.LineStyle.Dashed,
+      lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+      pointMarkersVisible: false,
+    });
+    tradeLine.setData([
+      { time: fillTime, value: t.openPrice },
+      { time: exitTime, value: t.closePrice },
+    ]);
+
+    const tradeMarkers = [
+      { time: exitTime, position: 'inBar', color: exitColor,
+        shape: 'circle', size: 1, text: `XS ${t.xs.toFixed(2)}` },
+    ];
+    if (!stopLine) {
+      tradeMarkers.unshift({
+        time: fillTime, position: 'inBar', color: '#26a69a',
+        shape: isLong ? 'arrowUp' : 'arrowDown', size: 1.2, text: '',
+      });
+    }
+    tradeLine.setMarkers(tradeMarkers);
+
+    validTrades.push({ t, origIdx: S.trades.indexOf(t), orderTime, exitTime });
+  }
+
+  // Trade list sidebar (más reciente arriba)
+  const listEl = document.getElementById('viz-trade-list');
+  document.getElementById('viz-trade-count').textContent = `${S.trades.length}`;
+  let listH = '';
+  for (let i = S.trades.length - 1; i >= 0; i--) {
+    const t = S.trades[i];
+    const isWin = t.pnl > 0;
+    const isOOS = isTradeOOS(t);
+    const xsColor = t.xs > 0.55 ? '#26a69a' : t.xs > 0.50 ? '#FB923C' : '#ef5350';
+    const pnlColor = isWin ? '#26a69a' : '#ef5350';
+    listH += `<div class="viz-trade ${isWin ? 'win' : 'loss'}${isOOS ? ' oos' : ''}" data-idx="${i}">`;
+    listH += `<span class="vt-num">${i+1}</span>`;
+    listH += `<div class="vt-mid"><span class="vt-date">${fmtDate(t.openTime)} → ${fmtDate(t.closeTime)}</span>`;
+    listH += `<div class="vt-info"><span class="vt-pnl" style="color:${pnlColor}">$${t.pnl.toFixed(1)}</span></div></div>`;
+    listH += `<span class="vt-xs" style="color:${xsColor}">${t.xs.toFixed(3)}</span>`;
+    listH += `</div>`;
+  }
+  listEl.innerHTML = listH;
+
+  // Click to navigate
+  listEl.querySelectorAll('.viz-trade').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.idx);
+      const t = S.trades[idx];
+      const entryTime = findNearestBarTime(barTimeMap, t.openTime, sortedBarTimes);
+      const exitTime  = findNearestBarTime(barTimeMap, t.closeTime, sortedBarTimes);
+      if (entryTime && exitTime) {
+        const duration = Math.max(exitTime - entryTime, 3600 * 24);
+        const pad = duration * 3;
+        vizChart.timeScale().setVisibleRange({ from: entryTime - pad, to: exitTime + pad });
+      }
+    });
+  });
+
+  // Resize observer
+  const ro = new ResizeObserver(() => { if (vizChart) vizChart.applyOptions({ width: container.clientWidth, height: container.clientHeight }); });
+  ro.observe(container);
+}
+
+function findNearestBarTime(barTimeMap, tradeDate, sortedBarTimes) {
+  const ts = Math.floor(tradeDate.getTime() / 1000);
+  if (barTimeMap.has(ts)) return barTimeMap.get(ts);
+  // Si tenemos array ordenado, búsqueda binaria al más cercano (cubre cualquier TF)
+  if (Array.isArray(sortedBarTimes) && sortedBarTimes.length) {
+    let lo = 0, hi = sortedBarTimes.length - 1;
+    if (ts <= sortedBarTimes[0])  return sortedBarTimes[0];
+    if (ts >= sortedBarTimes[hi]) return sortedBarTimes[hi];
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (sortedBarTimes[mid] < ts) lo = mid; else hi = mid;
+    }
+    return (ts - sortedBarTimes[lo] <= sortedBarTimes[hi] - ts) ? sortedBarTimes[lo] : sortedBarTimes[hi];
+  }
+  // Fallback: try rounded hour + ±2h
+  const hourTs = Math.floor(tradeDate.getTime() / 3600000) * 3600;
+  if (barTimeMap.has(hourTs)) return barTimeMap.get(hourTs);
+  for (let off = -2; off <= 2; off++) {
+    const t = hourTs + off * 3600;
+    if (barTimeMap.has(t)) return barTimeMap.get(t);
+  }
+  return ts;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// STRATEGY ANALYZER — parsing
+// ════════════════════════════════════════════════════════════════════════════
+function parseTrades(wb) {
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
+  if (raw.length < 2) return [];
+  const hdr = raw[0];
+  const C = {};
+  for (let i = 0; i < hdr.length; i++) {
+    const h = String(hdr[i] || '').trim().toLowerCase();
+    if (h.includes('ticket')) C.ticket = i;
+    else if (h === 'type') C.type = i;
+    else if (h.includes('open time')) C.openTime = i;
+    else if (h.includes('open price')) C.openPrice = i;
+    else if (h === 'size') C.size = i;
+    else if (h.includes('close time')) C.closeTime = i;
+    else if (h.includes('close price')) C.closePrice = i;
+    else if (h.includes('profit')) C.pnl = i;
+    else if (h.includes('balance')) C.balance = i;
+    else if (h.includes('sample')) C.sampleType = i;
+    else if (h.includes('close type')) C.closeType = i;
+    else if (h.includes('mae')) C.mae = i;
+    else if (h.includes('mfe')) C.mfe = i;
+    else if (h === 'drawdown') C.drawdown = i;
+    else if (h === '% drawdown') C.drawdownPct = i;
+    else if (h === 'barsintrade') C.barsInTrade = i;
+    else if (h.includes('time in')) C.timeInTrade = i;
+    else if (h.includes('comm') || h.includes('swap')) C.commSwap = i;
+  }
+  const trades = [];
+  for (let i = 1; i < raw.length; i++) {
+    const r = raw[i];
+    if (r[C.ticket] == null) continue;
+    const openTime = parseTradeDate(r[C.openTime]);
+    const closeTime = parseTradeDate(r[C.closeTime]);
+    if (!openTime || !closeTime) continue;
+    const pnl = parseFloat(r[C.pnl]) || 0;
+    const mae = parseFloat(r[C.mae]) || 0;
+    const mfe = parseFloat(r[C.mfe]) || 0;
+    const size = parseFloat(r[C.size]) || 1;
+    const absMAE = Math.abs(mae);
+    const xs = (mfe + absMAE) > 0 ? mfe / (mfe + absMAE) : 0.5;
+    trades.push({
+      ticket: r[C.ticket], type: r[C.type], openTime, closeTime,
+      openPrice: parseFloat(r[C.openPrice]), closePrice: parseFloat(r[C.closePrice]),
+      size, pnl, balance: parseFloat(r[C.balance]),
+      closeType: r[C.closeType] || 'Unknown',
+      mae, mfe, absMAE, xs,
+      mfeLot: mfe / size, maeLot: mae / size, absMAELot: absMAE / size,
+      mfeAtr: null, maeAtr: null, absMAEAtr: null,
+      sqxDD: parseFloat(r[C.drawdown]) || 0,
+      sqxDDpct: parseFloat(r[C.drawdownPct]) || 0,
+      timeInTrade: r[C.timeInTrade] || '',
+      barsInTrade: parseInt(r[C.barsInTrade]) || 0,
+    });
+  }
+  trades.sort((a, b) => a.closeTime - b.closeTime);
+  return trades;
+}
+
+function matchATR() {
+  const barSets = S.barSets.length ? S.barSets : (S.activeBarSet ? [S.activeBarSet] : []);
+  if (!barSets.length) return;
+  for (const t of S.trades) {
+    t.mfeAtr = null; t.maeAtr = null; t.absMAEAtr = null; t.atrSource = '';
+    let atrVal = null, source = '';
+    for (const set of barSets) {
+      atrVal = findNearestATR(set, t.openTime);
+      if (atrVal && atrVal > 0) { source = set.label || set.name || 'TF'; break; }
+    }
+    if (atrVal && atrVal > 0) {
+      t.mfeAtr = t.mfeLot / atrVal;
+      t.maeAtr = t.maeLot / atrVal;
+      t.absMAEAtr = t.absMAELot / atrVal;
+      t.atrSource = source;
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// STRATEGY ANALYZER — getters & split
+// ════════════════════════════════════════════════════════════════════════════
+function getMFE(t) { if (S.norm === 'atr' && t.mfeAtr != null) return t.mfeAtr; if (S.norm === 'lot') return t.mfeLot; return t.mfe; }
+function getAbsMAE(t) { if (S.norm === 'atr' && t.absMAEAtr != null) return t.absMAEAtr; if (S.norm === 'lot') return t.absMAELot; return t.absMAE; }
+function normLabel() { if (S.norm === 'atr') return 'ATR'; if (S.norm === 'lot') return '$/lot'; return '$'; }
+
+function splitTrades() {
+  const is = [], oos = [];
+  for (const t of S.trades) { (isTradeOOS(t) ? oos : is).push(t); }
+  return { is, oos, all: S.trades };
+}
+
+function calcStats(trades) {
+  if (!trades.length) return null;
+  const n = trades.length;
+  const pnls = trades.map(t => t.pnl);
+  const np = pnls.reduce((a, b) => a + b, 0);
+  let w = 0, l = 0, wins = 0;
+  for (const p of pnls) { if (p > 0) { w += p; wins++; } else l += Math.abs(p); }
+  // Max DD: trackeamos el min ddPct running para que coincida visualmente con el chart
+  const balStart = trades[0].balance - trades[0].pnl;
+  let eqAcc = 0, hwm = 0, maxDD = 0, maxDDpct = 0;
+  for (const t of trades) {
+    eqAcc += t.pnl;
+    if (eqAcc > hwm) hwm = eqAcc;
+    const dd = eqAcc - hwm;
+    if (dd < maxDD) maxDD = dd;
+    const peakBal = balStart + hwm;
+    const ddPct = peakBal > 0 ? (dd / peakBal) * 100 : 0;
+    if (ddPct < maxDDpct) maxDDpct = ddPct;
+  }
+  const eq = []; let s = 0;
+  for (const p of pnls) { s += p; eq.push(s); }
+  const pf = l > 0 ? Math.min(99.9, w / l) : (w > 0 ? 99.9 : 0);
+  const wr = n > 0 ? wins / n : 0;
+  const avgTr = n > 0 ? np / n : 0;
+  const xsArr = trades.map(t => t.xs).sort((a, b) => a - b);
+  const medXS = xsArr[Math.floor(xsArr.length / 2)];
+  const npdd = maxDD < -0.01 ? np / Math.abs(maxDD) : (np > 0 ? 99.9 : 0);
+  return { n, np, maxDD, maxDDpct, npdd, pf, wr, avgTr, medXS };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// STRATEGY ANALYZER — charts
+// ════════════════════════════════════════════════════════════════════════════
+const stratCharts = {};
+
+function initStratCharts() {
+  stratCharts.eq = echarts.init(document.getElementById('eq-chart'));
+  stratCharts.scatter = echarts.init(document.getElementById('scatter-chart'));
+  stratCharts.xsYear = echarts.init(document.getElementById('xs-year-chart'));
+}
+
+function renderEquity() {
+  const { all } = splitTrades();
+  if (!all.length) return;
+  const labels = all.map(t => fmtDate(t.closeTime));
+  const balStart = all[0].balance - all[0].pnl;
+  const eq = []; let s = 0;
+  for (const t of all) { s += t.pnl; eq.push(s); }
+  // DD% global sobre peak total del balance (eq - hwm) / (balStart + hwm)
+  const dd = []; let hwm = 0;
+  for (let i = 0; i < eq.length; i++) {
+    if (eq[i] > hwm) hwm = eq[i];
+    const peakBal = balStart + hwm;
+    dd.push(peakBal > 0 ? ((eq[i] - hwm) / peakBal) * 100 : 0);
+  }
+  // HWM points (new equity highs)
+  const hwmPoints = [];
+  let hwmVal = -Infinity;
+  for (let i = 0; i < eq.length; i++) {
+    if (eq[i] > hwmVal) { hwmVal = eq[i]; hwmPoints.push({ coord: [i, eq[i]] }); }
+  }
+  const oosMask = all.map(t => isTradeOOS(t));
+  const eqIS = eq.map((v, i) => oosMask[i] ? null : v);
+  const eqOOS = eq.map((v, i) => oosMask[i] ? v : null);
+  const ddIS = dd.map((v, i) => oosMask[i] ? null : v);
+  const ddOOS = dd.map((v, i) => oosMask[i] ? v : null);
+  const yl = []; let py = null;
+  for (let i = 0; i < labels.length; i++) { const y = labels[i].substring(0, 4); if (py && y !== py) yl.push({ xAxis: i, label: { formatter: y, fontSize: 9, color: '#666', position: 'end' }, lineStyle: { color: '#bdbdbd', type: 'dashed', width: 1 } }); py = y; }
+  const oosArea = buildOOSMarkArea(labels);
+  const yf = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : v.toFixed(0);
+  const ddf = v => v.toFixed(1) + '%';
+  stratCharts.eq.setOption({
+    backgroundColor: 'transparent', tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: params => { let h = `<b>${params[0].axisValue}</b>`; for (const p of params) { if (p.value != null) { const isDD = p.seriesIndex >= 2; h += `<br>${p.marker} ${p.seriesName}: ${isDD ? Number(p.value).toFixed(2) + '%' : '$' + Number(p.value).toFixed(2)}`; } } return h; }
+    },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] }, legend: { data: ['IS', 'OOS'], top: 8, textStyle: { fontSize: 11 } },
+    grid: [{ left: 70, right: 30, top: 45, bottom: '38%' }, { left: 70, right: 30, top: '68%', bottom: 50 }],
+    dataZoom: [{ type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 }],
+    xAxis: [{ type: 'category', data: labels, boundaryGap: false, gridIndex: 0, axisLabel: { show: false } }, { type: 'category', data: labels, boundaryGap: false, gridIndex: 1, axisLabel: { rotate: 45, fontSize: 9, interval: 'auto' } }],
+    yAxis: [{ type: 'value', gridIndex: 0, axisLabel: { formatter: yf }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } }, name: 'Equity ($)', nameTextStyle: { fontSize: 10, color: '#999' } }, { type: 'value', gridIndex: 1, max: 0, axisLabel: { formatter: ddf }, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } }, name: 'Drawdown (%)', nameTextStyle: { fontSize: 10, color: '#999' } }],
+    series: [
+      { name: 'IS', type: 'line', data: eqIS, showSymbol: false, xAxisIndex: 0, yAxisIndex: 0, lineStyle: { width: 2, color: '#546E7A' }, itemStyle: { color: '#546E7A' }, markLine: { silent: true, symbol: 'none', data: yl }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined, markPoint: { symbol: 'circle', symbolSize: 5, itemStyle: { color: '#4CAF50', borderColor: 'white', borderWidth: 1 }, data: hwmPoints, silent: true } },
+      { name: 'OOS', type: 'line', data: eqOOS, showSymbol: false, xAxisIndex: 0, yAxisIndex: 0, lineStyle: { width: 2.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' } },
+      { name: 'IS', type: 'line', data: ddIS, showSymbol: false, xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: '#546E7A' }, itemStyle: { color: '#546E7A' }, areaStyle: { color: '#546E7A', opacity: 0.12 }, markLine: { silent: true, symbol: 'none', data: yl }, markArea: oosArea.length ? { silent: true, data: oosArea } : undefined },
+      { name: 'OOS', type: 'line', data: ddOOS, showSymbol: false, xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: '#FB923C' }, itemStyle: { color: '#FB923C' }, areaStyle: { color: '#FB923C', opacity: 0.12 } },
+    ]
+  }, true);
+}
+
+function renderKPIOverlay() {
+  const el = document.getElementById('kpi-overlay');
+  const { is, oos, all } = splitTrades();
+  const sIS = calcStats(is), sOOS = calcStats(oos), sAll = calcStats(all);
+  if (!sAll) { el.innerHTML = ''; return; }
+  const td = 'style="padding:1px 6px;text-align:right"';
+  const rows = [['Trades', s => s.n, v => v], ['Net Profit', s => s.np, fmtNum], ['Max DD %', s => s.maxDDpct, v => v.toFixed(2) + '%'], ['NP/DD', s => s.npdd, v => v.toFixed(1)], ['PF', s => s.pf, v => v.toFixed(2)], ['Win Rate', s => s.wr, fmtPct], ['Avg Trade', s => s.avgTr, fmtNum], ['Med XS', s => s.medXS, v => v.toFixed(3)]];
+  let h = '<table style="border-collapse:collapse;font-size:10px;font-family:Inter,sans-serif">';
+  h += `<tr style="color:#888;font-weight:600"><td style="padding:1px 6px"></td><td ${td}>IS</td><td ${td}>OOS</td><td ${td}>Total</td></tr>`;
+  for (const [label, getter, fmt] of rows) {
+    const vIS = sIS ? getter(sIS) : '-'; const vOOS = sOOS ? getter(sOOS) : '-'; const vAll = getter(sAll);
+    h += `<tr><td style="padding:1px 6px;font-weight:600">${label}</td><td ${td} style="padding:1px 6px;text-align:right;color:#546E7A">${typeof vIS === 'number' ? fmt(vIS) : vIS}</td><td ${td} style="padding:1px 6px;text-align:right;color:#FB923C">${typeof vOOS === 'number' ? fmt(vOOS) : vOOS}</td><td ${td}>${fmt(vAll)}</td></tr>`;
+  }
+  h += '</table>'; el.innerHTML = h;
+}
+
+function renderScatter() {
+  const { is, oos } = splitTrades();
+  const unit = normLabel();
+  // XS stats for title
+  const isXSgt50 = is.length ? (is.filter(t => t.xs > 0.5).length / is.length * 100).toFixed(0) : 0;
+  const oosXSgt50 = oos.length ? (oos.filter(t => t.xs > 0.5).length / oos.length * 100).toFixed(0) : 0;
+  const isMedianXS = is.length ? median(is.map(t => t.xs)).toFixed(3) : '-';
+  const oosMedianXS = oos.length ? median(oos.map(t => t.xs)).toFixed(3) : '-';
+  let series = [];
+  const EXIT_COLORS = { 'PT': '#4CAF50', 'SL': '#F44336', 'Exit After X Bars': '#9E9E9E', 'Unknown': '#757575' };
+  if (S.colorMode === 'isoos') {
+    series.push({ name: 'IS', type: 'scatter', data: is.map(t => [getAbsMAE(t), getMFE(t)]), symbolSize: 7, itemStyle: { color: '#546E7A', opacity: 0.6 } },
+      { name: 'OOS', type: 'scatter', data: oos.map(t => [getAbsMAE(t), getMFE(t)]), symbolSize: 9, itemStyle: { color: '#FB923C', opacity: 0.8 } });
+  } else {
+    const byType = {};
+    for (const t of S.trades) { const ct = t.closeType; if (!byType[ct]) byType[ct] = []; byType[ct].push([getAbsMAE(t), getMFE(t)]); }
+    for (const [ct, data] of Object.entries(byType)) { series.push({ name: ct, type: 'scatter', data, symbolSize: 7, itemStyle: { color: EXIT_COLORS[ct] || '#757575', opacity: 0.65 } }); }
+  }
+  const allMAE = S.trades.map(t => getAbsMAE(t));
+  const allMFE = S.trades.map(t => getMFE(t));
+  const maxVal = Math.max(Math.max(...allMAE), Math.max(...allMFE)) * 1.1;
+  const refLines = [{ xs: 0.50, label: 'XS=0.50 (no edge)', color: '#bdbdbd' }, { xs: 0.55, label: 'XS=0.55', color: '#81C784' }, { xs: 0.60, label: 'XS=0.60', color: '#388E3C' }];
+  for (const ref of refLines) { const slope = ref.xs / (1 - ref.xs); series.push({ name: ref.label, type: 'line', data: [[0, 0], [maxVal, maxVal * slope]], showSymbol: false, lineStyle: { type: 'dashed', color: ref.color, width: 1.5 }, tooltip: { show: false }, emphasis: { disabled: true } }); }
+  const isXSgt55 = is.length ? (is.filter(t => t.xs > 0.55).length / is.length * 100).toFixed(0) : 0;
+  const oosXSgt55 = oos.length ? (oos.filter(t => t.xs > 0.55).length / oos.length * 100).toFixed(0) : 0;
+  const isXSgt60 = is.length ? (is.filter(t => t.xs > 0.60).length / is.length * 100).toFixed(0) : 0;
+  const oosXSgt60 = oos.length ? (oos.filter(t => t.xs > 0.60).length / oos.length * 100).toFixed(0) : 0;
+  document.getElementById('scatter-xs-info').innerHTML =
+    `XS &gt; 0.50: <span style="color:var(--is-color)">IS ${isXSgt50}%</span> (med ${isMedianXS}) &nbsp;|&nbsp; <span style="color:var(--oos-color)">OOS ${oosXSgt50}%</span> (med ${oosMedianXS})<br>` +
+    `XS &gt; 0.55: <span style="color:var(--is-color)">IS ${isXSgt55}%</span> &nbsp;|&nbsp; <span style="color:var(--oos-color)">OOS ${oosXSgt55}%</span><br>` +
+    `XS &gt; 0.60: <span style="color:var(--is-color)">IS ${isXSgt60}%</span> &nbsp;|&nbsp; <span style="color:var(--oos-color)">OOS ${oosXSgt60}%</span>`;
+
+  stratCharts.scatter.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'item', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 },
+      formatter: p => { if (p.seriesType !== 'scatter') return ''; return `${p.seriesName}<br>|MAE|: ${p.value[0].toFixed(1)} ${unit}<br>MFE: ${p.value[1].toFixed(1)} ${unit}<br>XS: ${(p.value[1] / (p.value[0] + p.value[1])).toFixed(3)}`; } },
+    legend: { top: 8, textStyle: { fontSize: 11 } }, grid: { left: 60, right: 30, top: 50, bottom: 50 },
+    xAxis: { type: 'value', name: `|MAE| (${unit})`, nameLocation: 'middle', nameGap: 30, nameTextStyle: { fontSize: 12, fontWeight: 'bold' }, min: 0, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    yAxis: { type: 'value', name: `MFE (${unit})`, nameLocation: 'middle', nameGap: 40, nameTextStyle: { fontSize: 12, fontWeight: 'bold' }, min: 0, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series,
+  }, true);
+}
+
+
+function renderXSYear() {
+  const byYear = {};
+  for (const t of S.trades) { const y = t.openTime.getFullYear(); if (!byYear[y]) byYear[y] = []; byYear[y].push(t.xs); }
+  const years = Object.keys(byYear).sort();
+  const meds = years.map(y => median(byYear[y]));
+  const colors = years.map(y => isYearOOS(Number(y)) ? '#FB923C' : '#546E7A');
+  const counts = years.map(y => byYear[y].length);
+  stratCharts.xsYear.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#1a1a2e', borderColor: '#333', textStyle: { color: '#fff', fontSize: 11 }, axisPointer: { type: 'cross', crossStyle: { color: '#999' }, label: { backgroundColor: '#1a1a2e' } },
+      formatter: p => `${p[0].axisValue}<br>Median XS: <b>${p[0].value.toFixed(3)}</b><br>Trades: ${counts[p[0].dataIndex]}` },
+    grid: { left: 50, right: 20, top: 30, bottom: 40 },
+    xAxis: { type: 'category', data: years, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Median XS', nameTextStyle: { fontSize: 10 }, min: 0.3, max: 0.7, splitLine: { lineStyle: { type: 'dashed', color: '#e0e0e0' } } },
+    series: [{
+      type: 'bar', data: meds.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '60%', label: { show: true, position: 'top', fontSize: 9, formatter: p => p.value.toFixed(3) },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#bdbdbd', type: 'dashed' }, data: [{ yAxis: 0.5, label: { formatter: 'XS=0.50', fontSize: 9, color: '#999' } }] }
+    }]
+  }, true);
+}
+
+function renderStatsTable() {
+  // Group trades by year
+  const byYear = {};
+  for (const t of S.trades) { const y = t.closeTime.getFullYear(); if (!byYear[y]) byYear[y] = []; byYear[y].push(t); }
+  const isYears = Object.keys(byYear).map(Number).filter(y => !isYearOOS(y)).sort();
+  const oosYears = Object.keys(byYear).map(Number).filter(y => isYearOOS(y)).sort();
+  if (!isYears.length) return;
+
+  // Compute per-year KPIs
+  function yearKPIs(trades) {
+    const n = trades.length;
+    let wins = 0, losses = 0, winCount = 0;
+    for (const t of trades) { if (t.pnl > 0) { wins += t.pnl; winCount++; } else losses += Math.abs(t.pnl); }
+    const np = wins - losses;
+    const pf = losses > 0.01 ? Math.min(99.9, wins / losses) : (wins > 0 ? 99.9 : 0);
+    const wr = n > 0 ? winCount / n : 0;
+    const avgTr = n > 0 ? np / n : 0;
+    let eq = 0, hwm = 0, maxDD = 0, hwmAtMaxDD = 0;
+    const bal = trades[0].balance - trades[0].pnl;
+    for (const t of trades) { eq += t.pnl; if (eq > hwm) hwm = eq; const dd = eq - hwm; if (dd < maxDD) { maxDD = dd; hwmAtMaxDD = hwm; } }
+    const peakBal = bal + hwmAtMaxDD;
+    const ddPct = peakBal > 0 ? maxDD / peakBal * 100 : 0;
+    const retPct = bal > 0 ? np / bal * 100 : 0;
+    const npdd = ddPct < -0.01 ? Math.abs(retPct / ddPct) : (retPct > 0 ? 99.9 : 0);
+    const medXS = median(trades.map(t => t.xs));
+    return { np, pf, wr, avgTr, ddPct, npdd, medXS, n };
+  }
+
+  const isKPIs = isYears.map(y => yearKPIs(byYear[y]));
+  const oosKPIs = oosYears.map(y => yearKPIs(byYear[y]));
+  const med = arr => { const s = arr.slice().sort((a,b) => a-b); return s[Math.floor(s.length/2)]; };
+
+  const kpiDefs = [
+    { label: 'Trades/año', get: k => k.n, fmt: v => v.toFixed(0), noDecay: true },
+    { label: 'Net Profit/año ($)', get: k => k.np, fmt: fmtNum },
+    { label: 'Max DD/año (%)', get: k => k.ddPct, fmt: v => v.toFixed(1) + '%' },
+    { label: 'Ret/DD (med)', get: k => k.npdd, fmt: v => v.toFixed(2) },
+    { label: 'PF (med)', get: k => k.pf, fmt: v => v.toFixed(2) },
+    { label: 'Win Rate (med)', get: k => k.wr, fmt: fmtPct },
+    { label: 'Avg Trade (med)', get: k => k.avgTr, fmt: fmtNum },
+    { label: 'Median XS (med)', get: k => k.medXS, fmt: v => v.toFixed(3) },
+  ];
+
+  // Helper: delta % string + class
+  function deltaCell(oosV, refV, noDecay) {
+    if (noDecay || oosV === null || Math.abs(refV) < 0.001) return { str: '', cls: '' };
+    const d = ((oosV - refV) / Math.abs(refV)) * 100;
+    return { str: (d >= 0 ? '+' : '') + d.toFixed(1) + '%', cls: d >= 0 ? 'pos' : 'neg' };
+  }
+
+  // Table 1: Mediana IS vs OOS
+  let h = '<thead><tr><th>Métrica</th><th>IS</th><th>OOS</th><th>\u0394</th></tr></thead><tbody>';
+  for (const def of kpiDefs) {
+    const isVals = isKPIs.map(def.get);
+    const oosVals = oosKPIs.map(def.get);
+    const isM = med(isVals);
+    const oosM = oosVals.length ? med(oosVals) : null;
+    const dc = deltaCell(oosM, isM, def.noDecay);
+    h += `<tr><td>${def.label}</td>`;
+    h += `<td>${def.fmt(isM)}</td>`;
+    h += `<td>${oosM !== null ? def.fmt(oosM) : '-'}</td>`;
+    h += `<td class="${dc.cls}" style="font-weight:600">${dc.str}</td></tr>`;
+  }
+  h += '</tbody>';
+  document.getElementById('stats-table').innerHTML = h;
+
+  // Table 2: Peor año IS vs OOS
+  // For each KPI, find worst IS year (min for higher-is-better, max for DD which is most negative)
+  const worstDefs = [
+    { label: 'Trades', get: k => k.n, fmt: v => v.toFixed(0), noDecay: true, worst: arr => Math.min(...arr) },
+    { label: 'Net Profit ($)', get: k => k.np, fmt: fmtNum, worst: arr => Math.min(...arr) },
+    { label: 'Max DD (%)', get: k => k.ddPct, fmt: v => v.toFixed(1) + '%', worst: arr => Math.min(...arr) },
+    { label: 'Ret/DD', get: k => k.npdd, fmt: v => v.toFixed(2), worst: arr => Math.min(...arr) },
+    { label: 'PF', get: k => k.pf, fmt: v => v.toFixed(2), worst: arr => Math.min(...arr) },
+    { label: 'Win Rate', get: k => k.wr, fmt: fmtPct, worst: arr => Math.min(...arr) },
+    { label: 'Avg Trade ($)', get: k => k.avgTr, fmt: fmtNum, worst: arr => Math.min(...arr) },
+    { label: 'Median XS', get: k => k.medXS, fmt: v => v.toFixed(3), worst: arr => Math.min(...arr) },
+  ];
+
+  let h2 = '<thead><tr><th>Métrica</th><th>Peor IS</th><th>Año</th><th>OOS</th><th>\u0394</th></tr></thead><tbody>';
+  for (const def of worstDefs) {
+    const isVals = isKPIs.map(def.get);
+    const worstVal = def.worst(isVals);
+    const worstIdx = isVals.indexOf(worstVal);
+    const worstYear = isYears[worstIdx];
+    const oosVals = oosKPIs.map(def.get);
+    const oosM = oosVals.length ? med(oosVals) : null;
+    const dc = deltaCell(oosM, worstVal, def.noDecay);
+    h2 += `<tr><td>${def.label}</td>`;
+    h2 += `<td>${def.fmt(worstVal)}</td>`;
+    h2 += `<td style="font-size:10px;color:var(--text2)">${worstYear}</td>`;
+    h2 += `<td>${oosM !== null ? def.fmt(oosM) : '-'}</td>`;
+    h2 += `<td class="${dc.cls}" style="font-weight:600">${dc.str}</td></tr>`;
+  }
+  h2 += '</tbody>';
+  document.getElementById('worst-table').innerHTML = h2;
+}
+
+
+function recomputeStrategy() {
+  if (!S.trades.length) return;
+  renderEquity(); renderKPIOverlay(); renderScatter(); renderXSYear(); renderStatsTable();
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// EVENTS & INIT
+// ════════════════════════════════════════════════════════════════════════════
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = ev => resolve(ev.target.result);
+    r.onerror = () => reject(r.error || new Error('No se pudo leer el archivo'));
+    r.readAsText(file);
+  });
+}
+
+function openAnalyzerDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(ANALYZER_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('states');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putAnalyzerState(key, value) {
+  const db = await openAnalyzerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('states', 'readwrite');
+    tx.objectStore('states').put(value, key);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { const err = tx.error; db.close(); reject(err); };
+  });
+}
+
+async function getAnalyzerState(key) {
+  const db = await openAnalyzerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('states', 'readonly');
+    const req = tx.objectStore('states').get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
+function reviveBars(bars) {
+  return (bars || []).map(b => ({
+    date: new Date(b.date),
+    open: +b.open,
+    high: +b.high,
+    low: +b.low,
+    close: +b.close,
+  })).filter(b => !isNaN(b.date.getTime()));
+}
+
+function reviveTrades(trades) {
+  return (trades || []).map(t => {
+    const out = Object.assign({}, t);
+    out.openTime = new Date(t.openTime);
+    out.closeTime = new Date(t.closeTime);
+    return out;
+  }).filter(t => !isNaN(t.openTime.getTime()) && !isNaN(t.closeTime.getTime()));
+}
+
+function snapshotStrategyAnalyzer() {
+  return {
+    version: 1,
+    savedAt: new Date().toISOString(),
+    config: {
+      oosStartDate: S.oosStartDate,
+      oosEndDate: S.oosEndDate,
+      norm: S.norm,
+      colorMode: S.colorMode,
+      activeTab: S.activeTab,
+      activeBarSetName: S.activeBarSet ? S.activeBarSet.name : '',
+    },
+    barSets: S.barSets.map(set => ({ name: set.name, bars: set.bars })),
+    trades: S.trades,
+  };
+}
+
+function scheduleStrategyPersist() {
+  if (strategyPersistTimer) clearTimeout(strategyPersistTimer);
+  strategyPersistTimer = setTimeout(() => {
+    strategyPersistTimer = null;
+    if (!S.barSets.length && !S.trades.length) return;
+    putAnalyzerState(STRATEGY_STATE_KEY, snapshotStrategyAnalyzer()).catch(() => {});
+  }, 350);
+}
+
+async function restoreStrategyAnalyzerState() {
+  const snap = await getAnalyzerState(STRATEGY_STATE_KEY).catch(() => null);
+  if (!snap || snap.version !== 1) return;
+  const cfg = snap.config || {};
+  S.oosStartDate = cfg.oosStartDate || S.oosStartDate;
+  S.oosEndDate = cfg.oosEndDate || S.oosEndDate;
+  S.norm = cfg.norm || S.norm;
+  S.colorMode = cfg.colorMode || S.colorMode;
+  const sets = (snap.barSets || []).map(entry => prepareBarSet(entry.name || 'OHLC', reviveBars(entry.bars)));
+  S.barSets = sets.filter(s => s.bars.length);
+  const active = S.barSets.find(s => s.name === cfg.activeBarSetName) || choosePrimaryBarSet(S.barSets);
+  setPrimaryBarSet(active);
+  S.trades = reviveTrades(snap.trades);
+  if (S.trades.length && S.barSets.length) matchATR();
+
+  ['asset', 'strat'].forEach(prefix => {
+    const start = document.getElementById(`${prefix}-oos-start-date`);
+    const end = document.getElementById(`${prefix}-oos-end-date`);
+    if (start) start.value = S.oosStartDate;
+    if (end) end.value = S.oosEndDate;
+  });
+  document.querySelectorAll('#color-mode .radio-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cm === S.colorMode);
+  });
+  if (S.bars.length) {
+    document.getElementById('asset-empty').style.display = 'none';
+    document.getElementById('asset-content').style.display = 'block';
+    document.getElementById('asset-controls').style.display = 'block';
+    renderAsset();
+  }
+  if (S.trades.length) {
+    document.getElementById('tab-strategy-btn').disabled = false;
+    document.getElementById('tab-kpi-btn').disabled = false;
+    if (S.bars.length) {
+      document.getElementById('tab-dd-btn').disabled = false;
+      document.getElementById('tab-monkey-btn').disabled = false;
+      document.getElementById('tab-viz-btn').disabled = false;
+      renderDDAnalysis(); renderKPIYear(); renderMonkeyTest();
+    }
+    recomputeStrategy();
+  }
+  updateStatus();
+  const tab = cfg.activeTab || (S.trades.length ? 'strategy' : 'asset');
+  const tabButton = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+  switchTab(tabButton && !tabButton.disabled ? tab : (S.trades.length ? 'strategy' : 'asset'));
+}
+
+function initControls() {
+  // Shared OOS window sync
+  const syncOOS = (startVal, endVal) => {
+    S.oosStartDate = startVal || '2025-01-01';
+    S.oosEndDate = endVal || '';
+    document.getElementById('asset-oos-start-date').value = S.oosStartDate;
+    document.getElementById('asset-oos-end-date').value = S.oosEndDate;
+    document.getElementById('strat-oos-start-date').value = S.oosStartDate;
+    document.getElementById('strat-oos-end-date').value = S.oosEndDate;
+    if (S.bars.length) renderAsset();
+    if (S.bars.length && S.trades.length) { renderDDAnalysis(); renderKPIYear(); renderMonkeyTest(); }
+    if (S.trades.length) recomputeStrategy();
+    scheduleStrategyPersist();
+  };
+  const syncFrom = prefix => syncOOS(
+    document.getElementById(`${prefix}-oos-start-date`).value,
+    document.getElementById(`${prefix}-oos-end-date`).value
+  );
+  ['asset', 'strat'].forEach(prefix => {
+    document.getElementById(`${prefix}-oos-start-date`).addEventListener('change', () => syncFrom(prefix));
+    document.getElementById(`${prefix}-oos-end-date`).addEventListener('change', () => syncFrom(prefix));
+  });
+
+  // Color mode
+  document.querySelectorAll('#color-mode .radio-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#color-mode .radio-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); S.colorMode = btn.dataset.cm; recomputeStrategy();
+      scheduleStrategyPersist();
+    });
+  });
+
+  // CSV input
+  document.getElementById('csv-input').addEventListener('change', async e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    try {
+      const startCutoff = new Date(DATA_START_YEAR + '-01-01T00:00:00');
+      const endCutoff = new Date((DATA_END_YEAR + 1) + '-01-01T00:00:00');
+      const sets = [];
+      for (const f of files) {
+        const text = await readFileAsText(f);
+        const bars = parseBars(text).filter(b => b.date >= startCutoff && b.date < endCutoff);
+        if (bars.length) sets.push(prepareBarSet(f.name, bars));
+      }
+      if (!sets.length) throw new Error('No se encontraron barras OHLC válidas');
+      S.barSets = sets;
+      setPrimaryBarSet(choosePrimaryBarSet(sets));
+      if (S.trades.length) { matchATR(); document.getElementById('tab-dd-btn').disabled = false; document.getElementById('tab-kpi-btn').disabled = false; document.getElementById('tab-monkey-btn').disabled = false; document.getElementById('tab-viz-btn').disabled = false; }
+      document.getElementById('asset-empty').style.display = 'none';
+      document.getElementById('asset-content').style.display = 'block';
+      document.getElementById('asset-controls').style.display = 'block';
+      updateStatus();
+      renderAsset();
+      if (S.trades.length) { renderDDAnalysis(); renderKPIYear(); renderMonkeyTest(); }
+      scheduleStrategyPersist();
+    } catch (err) { alert('Error parsing CSV: ' + err.message); }
+  });
+
+  // XLSX input
+  document.getElementById('xlsx-input').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => {
+      try {
+        const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: true });
+        const startCutoff = new Date(DATA_START_YEAR + '-01-01T00:00:00');
+        const endCutoff = new Date((DATA_END_YEAR + 1) + '-01-01T00:00:00');
+        S.trades = parseTrades(wb).filter(t => t.openTime >= startCutoff && t.openTime < endCutoff);
+        if (S.atrMap || S.barSets.length) matchATR();
+        // Enable tabs
+        document.getElementById('tab-strategy-btn').disabled = false;
+        document.getElementById('tab-kpi-btn').disabled = false;
+        if (S.bars.length) { document.getElementById('tab-dd-btn').disabled = false; document.getElementById('tab-monkey-btn').disabled = false; document.getElementById('tab-viz-btn').disabled = false; }
+        updateStatus();
+        // Switch to DD analysis if asset already loaded, otherwise strategy
+        switchTab('strategy');
+        if (S.bars.length) {
+          setTimeout(() => { recomputeStrategy(); renderDDAnalysis(); renderKPIYear(); renderMonkeyTest(); }, 100);
+        } else {
+          setTimeout(() => recomputeStrategy(), 100);
+        }
+        scheduleStrategyPersist();
+      } catch (err) { alert('Error parsing XLSX: ' + err.message); }
+    };
+    r.readAsArrayBuffer(f);
+  });
+}
+
+function updateStatus() {
+  const parts = [];
+  if (S.bars.length) {
+    const tf = S.activeBarSet ? ` ${S.activeBarSet.label}` : '';
+    parts.push(`${S.bars.length.toLocaleString()} bars${tf}`);
+  }
+  if (S.barSets.length > 1) parts.push(`MTF: ${S.barSets.map(s => s.label).join(', ')}`);
+  if (S.trades.length) parts.push(`${S.trades.length} trades`);
+  if (S.atrMap && S.trades.length) {
+    const matched = S.trades.filter(t => t.mfeAtr != null).length;
+    parts.push(`ATR matched: ${matched}`);
+  }
+  document.getElementById('status-text').textContent = parts.length ? parts.join(' | ') : 'Sin datos';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initTabs();
+  initAssetCharts();
+  initDDCharts();
+  initMonkeyCharts();
+  initStratCharts();
+  initControls();
+  restoreStrategyAnalyzerState();
+});
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- INSTITUTIONAL METRICS MODULE — additive, no toca código existente      -->
+<!-- Sharpe, Sortino, PSR, DSR, PF, Expectancy, Win/Loss/RRR, Skew, Kurt,   -->
+<!-- Ulcer, Pain, LinReg R², K-Ratio, Stagnation, Recovery, Bootstrap CI95% -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function() {
+  'use strict';
+  function mean(a){ if(!a||!a.length)return 0; let s=0; for(let i=0;i<a.length;i++)s+=a[i]; return s/a.length; }
+  function variance(a,m){ if(!a||a.length<2)return 0; if(m==null)m=mean(a); let s=0; for(let i=0;i<a.length;i++){const d=a[i]-m;s+=d*d;} return s/(a.length-1); }
+  function stdev(a,m){ return Math.sqrt(variance(a,m)); }
+  function skewness(a,m,sd){
+    if(!a||a.length<3)return 0;
+    if(m==null)m=mean(a); if(sd==null)sd=stdev(a,m);
+    if(sd===0)return 0;
+    const n=a.length; let s=0;
+    for(let i=0;i<n;i++){ const d=(a[i]-m)/sd; s+=d*d*d; }
+    return (n/((n-1)*(n-2)))*s;
+  }
+  function kurtosis(a,m,sd){
+    if(!a||a.length<4)return 0;
+    if(m==null)m=mean(a); if(sd==null)sd=stdev(a,m);
+    if(sd===0)return 0;
+    const n=a.length; let s=0;
+    for(let i=0;i<n;i++){ const d=(a[i]-m)/sd; s+=d*d*d*d; }
+    return (n*(n+1)/((n-1)*(n-2)*(n-3)))*s - 3*(n-1)*(n-1)/((n-2)*(n-3));
+  }
+  function downsideDeviation(a,mar){
+    if(mar==null)mar=0; if(!a||a.length<2)return 0;
+    let s=0,n=0;
+    for(let i=0;i<a.length;i++){ if(a[i]<mar){ const d=a[i]-mar; s+=d*d; n++; } }
+    return n>0?Math.sqrt(s/n):0;
+  }
+  function maxDrawdownFromEquity(eq){
+    if(!eq||!eq.length)return {mdd:0,mddPct:0};
+    let peak=eq[0],mdd=0,mddPct=0;
+    for(let i=0;i<eq.length;i++){
+      if(eq[i]>peak)peak=eq[i];
+      const d=eq[i]-peak;
+      const dp=peak!==0?d/Math.abs(peak):0;
+      if(d<mdd)mdd=d; if(dp<mddPct)mddPct=dp;
+    }
+    return {mdd:mdd,mddPct:mddPct};
+  }
+  function ulcerIndex(eq){
+    if(!eq||!eq.length)return 0;
+    let peak=eq[0],sumSq=0;
+    for(let i=0;i<eq.length;i++){
+      if(eq[i]>peak)peak=eq[i];
+      const dPct=peak!==0?((eq[i]-peak)/Math.abs(peak))*100:0;
+      sumSq+=dPct*dPct;
+    }
+    return Math.sqrt(sumSq/eq.length);
+  }
+  function painIndex(eq){
+    if(!eq||!eq.length)return 0;
+    let peak=eq[0],sumAbs=0;
+    for(let i=0;i<eq.length;i++){
+      if(eq[i]>peak)peak=eq[i];
+      const dPct=peak!==0?((eq[i]-peak)/Math.abs(peak))*100:0;
+      sumAbs+=Math.abs(dPct);
+    }
+    return sumAbs/eq.length;
+  }
+  function linearRegression(y){
+    if(!y||y.length<2)return {slope:0,intercept:0,r2:0,seSlope:0};
+    const n=y.length;
+    let sumX=0,sumY=0,sumXX=0,sumXY=0;
+    for(let i=0;i<n;i++){ sumX+=i; sumY+=y[i]; sumXX+=i*i; sumXY+=i*y[i]; }
+    const meanY=sumY/n;
+    const denom=sumXX-sumX*sumX/n;
+    if(denom===0)return {slope:0,intercept:meanY,r2:0,seSlope:0};
+    const slope=(sumXY-sumX*sumY/n)/denom;
+    const intercept=meanY-slope*(sumX/n);
+    let ssRes=0,ssTot=0;
+    for(let i=0;i<n;i++){
+      const yp=slope*i+intercept;
+      ssRes+=(y[i]-yp)*(y[i]-yp);
+      ssTot+=(y[i]-meanY)*(y[i]-meanY);
+    }
+    const r2=ssTot!==0?1-ssRes/ssTot:0;
+    const sigma2=n>2?ssRes/(n-2):0;
+    const seSlope=sigma2>0?Math.sqrt(sigma2/denom):0;
+    return {slope:slope,intercept:intercept,r2:r2,seSlope:seSlope};
+  }
+  function kRatio(eq){
+    const reg=linearRegression(eq);
+    if(reg.seSlope===0)return 0;
+    return reg.slope/reg.seSlope/Math.sqrt(eq.length);
+  }
+  function stagnationLength(eq){
+    if(!eq||!eq.length)return 0;
+    let peak=eq[0],cnt=0,max=0;
+    for(let i=1;i<eq.length;i++){
+      if(eq[i]>peak){peak=eq[i];cnt=0;}
+      else{cnt++; if(cnt>max)max=cnt;}
+    }
+    return max;
+  }
+  function stdNormalCdf(x){
+    const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+    const sign=x<0?-1:1;
+    const ax=Math.abs(x)/Math.sqrt(2);
+    const t=1.0/(1.0+p*ax);
+    const y=1.0-(((((a5*t+a4)*t)+a3)*t+a2)*t+a1)*t*Math.exp(-ax*ax);
+    return 0.5*(1.0+sign*y);
+  }
+  function invStdNormalCdf(p){
+    if(p<=0||p>=1)return 0;
+    const a=[-3.969683028665376e+1,2.209460984245205e+2,-2.759285104469687e+2,1.383577518672690e+2,-3.066479806614716e+1,2.506628277459239e+0];
+    const b=[-5.447609879822406e+1,1.615858368580409e+2,-1.556989798598866e+2,6.680131188771972e+1,-1.328068155288572e+1];
+    const c=[-7.784894002430293e-3,-3.223964580411365e-1,-2.400758277161838e+0,-2.549732539343734e+0,4.374664141464968e+0,2.938163982698783e+0];
+    const d=[7.784695709041462e-3,3.224671290700398e-1,2.445134137142996e+0,3.754408661907416e+0];
+    const pl=0.02425, ph=1-pl; let q,r;
+    if(p<pl){ q=Math.sqrt(-2*Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+    if(p<=ph){ q=p-0.5; r=q*q; return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1); }
+    q=Math.sqrt(-2*Math.log(1-p));
+    return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  }
+  function probabilisticSharpe(sr,n,sk,kt,srB){
+    if(n<2)return 0; if(srB==null)srB=0;
+    const denom=1.0-sk*sr+((kt-1)/4.0)*sr*sr;
+    if(denom<=0)return NaN;
+    const z=(sr-srB)*Math.sqrt(n-1)/Math.sqrt(denom);
+    return stdNormalCdf(z);
+  }
+  function deflatedSharpe(sr,n,sk,kt,nTrials,srVariance){
+    if(nTrials<1)nTrials=1; if(srVariance==null)srVariance=1.0;
+    const EULER=0.5772156649, E=Math.E;
+    const stdTrials=Math.sqrt(srVariance);
+    const srBench=stdTrials*((1-EULER)*invStdNormalCdf(1-1.0/nTrials)+EULER*invStdNormalCdf(1-1.0/(nTrials*E)));
+    return probabilisticSharpe(sr,n,sk,kt,srBench);
+  }
+  function bootstrapSharpe(rets,B){
+    if(!rets||rets.length<10)return {lo:NaN,hi:NaN,mean:NaN};
+    if(B==null)B=1000;
+    const n=rets.length, samples=[];
+    for(let b=0;b<B;b++){
+      let sum=0,sum2=0;
+      for(let i=0;i<n;i++){ const r=rets[(Math.random()*n)|0]; sum+=r; sum2+=r*r; }
+      const m=sum/n, v=(sum2/n)-m*m, sd=v>0?Math.sqrt(v):0;
+      samples.push(sd>0?m/sd:0);
+    }
+    samples.sort((a,b)=>a-b);
+    return {lo:samples[(B*0.025)|0],hi:samples[(B*0.975)|0],mean:samples.reduce((s,x)=>s+x,0)/B};
+  }
+
+  window.InstitutionalMetrics = {
+    compute: function(trades){
+      if(!trades||!trades.length)return null;
+      const rets=trades.map(t=>+t.pnl||0);
+      const eq=[]; let cum=0;
+      for(let i=0;i<rets.length;i++){ cum+=rets[i]; eq.push(cum); }
+      const n=rets.length;
+      const wins=rets.filter(r=>r>0), losses=rets.filter(r=>r<0);
+      const gp=wins.reduce((s,x)=>s+x,0), gl=Math.abs(losses.reduce((s,x)=>s+x,0));
+      const net=gp-gl;
+      const aw=wins.length>0?gp/wins.length:0;
+      const al=losses.length>0?gl/losses.length:0;
+      const m=mean(rets), sd=stdev(rets,m);
+      const sk=skewness(rets,m,sd), kt=kurtosis(rets,m,sd);
+      const dsd=downsideDeviation(rets,0);
+      const sharpe=sd>0?m/sd:0, sortino=dsd>0?m/dsd:0;
+      const dd=maxDrawdownFromEquity(eq);
+      const reg=linearRegression(eq), kr=kRatio(eq);
+      const stag=stagnationLength(eq);
+      const psr=probabilisticSharpe(sharpe,n,sk,kt,0);
+      const dsr=deflatedSharpe(sharpe,n,sk,kt,1,1.0);
+      const boot=bootstrapSharpe(rets,1000);
+      return {
+        n:n, wins:wins.length, losses:losses.length,
+        winRate:n>0?wins.length/n:0, lossRate:n>0?losses.length/n:0,
+        netProfit:net, grossProfit:gp, grossLoss:gl,
+        profitFactor:gl>0?gp/gl:(gp>0?Infinity:0),
+        avgWin:aw, avgLoss:al,
+        rrr:al>0?aw/al:(aw>0?Infinity:0),
+        expectancy:n>0?net/n:0,
+        mean:m, stdev:sd, sharpe:sharpe, sortino:sortino,
+        skew:sk, kurt:kt, psr:psr, dsr:dsr,
+        ulcerIdx:ulcerIndex(eq), painIdx:painIndex(eq),
+        maxDD:dd.mdd, maxDDPct:dd.mddPct,
+        recoveryFactor:Math.abs(dd.mdd)>0?net/Math.abs(dd.mdd):(net>0?Infinity:0),
+        linRegSlope:reg.slope, linRegR2:reg.r2,
+        kRatio:kr, stagnationBars:stag, bootstrap:boot
+      };
+    },
+    render: function(tgt,M){
+      if(!tgt)return;
+      if(!M){ tgt.innerHTML='<p style="padding:24px;color:#888">Cargar trades (XLSX) para calcular métricas institucionales.</p>'; return; }
+      const fmt=(v,d)=>v==null||!isFinite(v)?'—':v.toFixed(d==null?4:d);
+      const fmtPct=v=>v==null||!isFinite(v)?'—':(v*100).toFixed(2)+'%';
+      const fmtMon=v=>v==null||!isFinite(v)?'—':v.toFixed(2);
+      const verdict=(v,good,bad,inv)=>{
+        if(v==null||!isFinite(v))return 'neut';
+        if(inv)return v<=good?'pos':(v>=bad?'neg':'avg');
+        return v>=good?'pos':(v<=bad?'neg':'avg');
+      };
+      const cards=[
+        {label:'Sharpe (per trade)',value:fmt(M.sharpe,3),tag:verdict(M.sharpe,0.1,0),tip:'mean(returns) / stdev(returns)'},
+        {label:'Sortino (per trade)',value:fmt(M.sortino,3),tag:verdict(M.sortino,0.15,0),tip:'mean / downside deviation'},
+        {label:'PSR — Prob. Sharpe',value:fmtPct(M.psr),tag:verdict(M.psr,0.95,0.50),tip:'P(true SR>0). Goal ≥ 95%'},
+        {label:'DSR — Deflated Sharpe',value:fmtPct(M.dsr),tag:verdict(M.dsr,0.95,0.50),tip:'PSR ajustado por # trials (default=1)'},
+        {label:'Profit Factor',value:fmt(M.profitFactor,2),tag:verdict(M.profitFactor,1.5,1.0),tip:'gross profit / |gross loss|. ≥1.5 institucional'},
+        {label:'Expectancy',value:fmtMon(M.expectancy),tag:verdict(M.expectancy,0,0),tip:'PnL promedio por trade'},
+        {label:'Win Rate',value:fmtPct(M.winRate),tag:'neut',tip:'# wins / # trades'},
+        {label:'Risk-Reward',value:fmt(M.rrr,2),tag:verdict(M.rrr,1.5,1.0),tip:'avg(win) / avg(loss)'},
+        {label:'Skewness',value:fmt(M.skew,3),tag:verdict(M.skew,0,-0.5),tip:'Asimetría. Positive = right tail (preferido)'},
+        {label:'Excess Kurtosis',value:fmt(M.kurt,3),tag:'neut',tip:'Fat tails. >3 = leptokurtic'},
+        {label:'Max DD ($)',value:fmtMon(M.maxDD),tag:verdict(Math.abs(M.maxDD),Math.abs(M.netProfit)*0.10,Math.abs(M.netProfit)*0.30,true),tip:'Drawdown máximo absoluto'},
+        {label:'Recovery Factor',value:fmt(M.recoveryFactor,2),tag:verdict(M.recoveryFactor,3,1),tip:'NetProfit / |MaxDD|. ≥3 institucional'},
+        {label:'Ulcer Index',value:fmt(M.ulcerIdx,3),tag:verdict(M.ulcerIdx,2,10,true),tip:'sqrt(mean(DD²)) en %'},
+        {label:'Pain Index',value:fmt(M.painIdx,3),tag:verdict(M.painIdx,1,5,true),tip:'mean(|DD|) en %'},
+        {label:'K-Ratio (Kestner)',value:fmt(M.kRatio,3),tag:verdict(M.kRatio,0.5,0),tip:'Estabilidad de la equity curve'},
+        {label:'Equity R²',value:fmt(M.linRegR2,4),tag:verdict(M.linRegR2,0.85,0.50),tip:'Linealidad de la equity. ≥0.85 institucional'},
+        {label:'Stagnation (trades)',value:M.stagnationBars,tag:'neut',tip:'Trades consecutivos sin nuevo high'},
+        {label:'Boot Sharpe CI low',value:fmt(M.bootstrap.lo,3),tag:verdict(M.bootstrap.lo,0,-0.1),tip:'Bootstrap 1000x percentil 2.5%'},
+        {label:'Boot Sharpe CI high',value:fmt(M.bootstrap.hi,3),tag:'neut',tip:'Bootstrap 1000x percentil 97.5%'}
+      ];
+      let html='<div class="inst-header"><h2>📊 Métricas Institucionales</h2><p>Cálculos rigurosos sobre los <strong>'+M.n+'</strong> trades cargados. Verde = institucional acceptable · ámbar = revisar · rojo = fail.</p></div><div class="inst-grid">';
+      for(const c of cards){
+        html+='<div class="inst-card inst-tag-'+c.tag+'" title="'+c.tip+'"><div class="inst-label">'+c.label+'</div><div class="inst-value">'+c.value+'</div></div>';
+      }
+      html+='</div>';
+      const passing=[
+        M.profitFactor>=1.3,
+        M.sharpe>=0.05,
+        ((!isNaN(M.dsr)?M.dsr:M.psr)||0)>=0.90,
+        M.recoveryFactor>=2,
+        Math.abs(M.maxDD)<Math.abs(M.netProfit)*0.5
+      ];
+      const score=passing.filter(Boolean).length;
+      const total=passing.length;
+      const vtext=score>=4?'✅ PASS institucional':(score>=2?'⚠️ PASS WITH RISKS':'❌ FAIL institucional');
+      const vcls=score>=4?'pass':(score>=2?'warn':'fail');
+      html+='<div class="inst-verdict inst-verdict-'+vcls+'"><strong>'+vtext+'</strong> &nbsp;('+score+'/'+total+' checks pasados: PF≥1.3 · Sharpe≥0.05 · DSR/PSR≥90% · RF≥2 · |MaxDD|<50% NetProfit)</div>';
+      tgt.innerHTML=html;
+    }
+  };
+
+  function injectUI(){
+    const tabBar=document.getElementById('tab-bar');
+    if(tabBar && !document.getElementById('tab-institutional-btn')){
+      const btn=document.createElement('button');
+      btn.className='tab-btn'; btn.id='tab-institutional-btn';
+      btn.setAttribute('data-tab','institutional');
+      btn.disabled=true; btn.textContent='Institucional';
+      tabBar.appendChild(btn);
+    }
+    if(!document.getElementById('panel-institutional')){
+      const panel=document.createElement('div');
+      panel.className='tab-panel'; panel.id='panel-institutional';
+      panel.innerHTML='<div class="main"><div id="institutional-content"></div></div>';
+      const panels=document.querySelectorAll('.tab-panel');
+      const ref=panels[panels.length-1];
+      if(ref && ref.parentNode) ref.parentNode.insertBefore(panel, ref.nextSibling);
+      else document.body.appendChild(panel);
+    }
+    if(!document.getElementById('inst-metrics-css')){
+      const style=document.createElement('style');
+      style.id='inst-metrics-css';
+      style.textContent='.inst-header{padding:16px 24px 8px;border-bottom:1px solid #e5e7eb;margin-bottom:16px}.inst-header h2{margin:0;font-size:18px;font-weight:700;color:#172033}.inst-header p{margin:4px 0 0;color:#64748b;font-size:12px}.inst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;padding:0 24px}.inst-card{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #cbd5e0;border-radius:6px;padding:10px 12px;cursor:help}.inst-card.inst-tag-pos{border-left-color:#16a34a;background:#f0fdf4}.inst-card.inst-tag-neg{border-left-color:#dc2626;background:#fef2f2}.inst-card.inst-tag-avg{border-left-color:#d97706;background:#fffbeb}.inst-card.inst-tag-neut{border-left-color:#6b7280}.inst-label{font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b}.inst-value{font-size:16px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;color:#172033}.inst-verdict{margin:16px 24px;padding:12px 16px;border-radius:6px;font-size:14px}.inst-verdict-pass{background:#dcfce7;color:#14532d}.inst-verdict-warn{background:#fef3c7;color:#78350f}.inst-verdict-fail{background:#fee2e2;color:#7f1d1d}';
+      document.head.appendChild(style);
+    }
+  }
+  function refreshInstitutional(){
+    const tgt=document.getElementById('institutional-content');
+    if(!tgt)return;
+    try{
+      if(typeof S!=='undefined' && S && Array.isArray(S.trades) && S.trades.length>0){
+        const btn=document.getElementById('tab-institutional-btn');
+        if(btn)btn.disabled=false;
+        window.InstitutionalMetrics.render(tgt, window.InstitutionalMetrics.compute(S.trades));
+      } else {
+        window.InstitutionalMetrics.render(tgt, null);
+      }
+    } catch(e) {
+      tgt.innerHTML='<p style="padding:24px;color:#dc2626">Error calculando métricas: '+(e.message||e)+'</p>';
+    }
+  }
+  function init(){
+    injectUI();
+    document.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('.tab-btn[data-tab="institutional"]');
+      if(btn && !btn.disabled) setTimeout(refreshInstitutional, 50);
+    });
+    setInterval(()=>{
+      const btn=document.getElementById('tab-institutional-btn');
+      if(!btn)return;
+      const hasTrades = typeof S!=='undefined' && S && Array.isArray(S.trades) && S.trades.length>0;
+      btn.disabled = !hasTrades;
+    }, 1000);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
